@@ -1,0 +1,151 @@
+# 10. Експлуатація і деплой
+
+> **Мета документа:** описати локальне середовище, деплой на AWS, секрети, бекапи, ресурси, спостережуваність, алерти та оновлення моделі без даунтайму. · **Для кого:** автор як «оператор» сервісу. · **Пов'язані документи:** [03-architecture](03-architecture.md#8-deployment-diagram), [ADR-0008](adr/0008-aws-deploy-target.md), [09-testing-and-quality](09-testing-and-quality.md), [06-data-model](06-data-model.md#політики-зберігання-та-видалення)
+
+## Локальне середовище (docker compose)
+
+| Сервіс | Образ / база | Порт (хост) | Профіль | Примітки |
+|---|---|---|---|---|
+| `api` | власний (`python:3.13-slim` + ffmpeg) | 8000 | default | uvicorn, 2 процеси |
+| `worker` | власний (+ CPU-only torch, onnxruntime) | 9808 (metrics) | default | Celery, `--concurrency=2` |
+| `beat` | той самий образ, що worker | — | default | reaper, `purge_expired` |
+| `migrate` | образ api | — | default | `alembic upgrade head`, one-shot |
+| `postgres` | `postgres:16` | 5432 | default | volume `pgdata` |
+| `redis` | `redis:7` | 6379 | default | AOF вимкнено (черга відновлюється reaper-ом) |
+| `minio` + `minio-init` | `minio/minio` + `minio/mc` | 9000, 9001 | default | init створює бакети з [06-data-model](06-data-model.md#object-storage) |
+| `mlflow` | `ghcr.io/mlflow/mlflow` | 5000 | `ml` | backend — БД `mlflow` у тому ж Postgres, артефакти — MinIO |
+| `prometheus`, `grafana` | офіційні | 9090, 3000 | `obs` | provisioning з `infra/` |
+
+Команди: `make up` (default), `make up-ml`, `make up-obs`, `make down`, `make logs S=worker`, `make test`, `make e2e`.
+
+Версії образів (`postgres:16`, `redis:7` тощо) пінуються до мінорної версії на старті фази 0 — `TODO: verify` актуальні LTS.
+
+### Ключові змінні оточення
+
+| Змінна | Приклад | Сервіс |
+|---|---|---|
+| `DATABASE_URL` | `postgresql+psycopg://birdsound:***@postgres:5432/birdsound` | api, worker |
+| `REDIS_URL` | `redis://redis:6379/0` | api, worker |
+| `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT` | `http://minio:9000`, `http://localhost:9000` | api, worker |
+| `S3_BUCKET_MEDIA`, `S3_BUCKET_MODELS` | `birdsound-media`, `birdsound-models` | api, worker |
+| `MODEL_VERSION` | `default` або `effb0-0.2.0` | worker |
+| `MAX_UPLOAD_BYTES`, `MAX_DURATION_S` | `52428800`, `600` | api |
+| `ANON_RETENTION_DAYS` | `30` | beat |
+| `ORT_INTRA_OP_THREADS` | `1` | worker |
+| `JWT_SECRET` | — (секрет) | api (v1) |
+| `XC_API_KEY` | — (секрет, лише `ml/`) | офлайн-скрипти |
+
+## Ресурси worker-а
+
+| Параметр | Значення | Чому |
+|---|---|---|
+| `--concurrency` | 2 (= vCPU) | Інференс CPU-bound |
+| `ORT_INTRA_OP_THREADS` | 1 | Інакше 2 задачі × N потоків ORT конкурують за 2 ядра |
+| `worker_prefetch_multiplier` | 1 | Довгі задачі: не забирати зайві задачі в один процес |
+| `task_acks_late` | `true` | Задача повертається в чергу, якщо worker помер |
+| `worker_max_tasks_per_child` | 100 | Захист від витоків пам'яті (ffmpeg, numpy) |
+| `soft_time_limit` / `time_limit` | 300 / 360 с | [03-architecture, рис. 6](03-architecture.md#6-state-diagram-життєвий-цикл-аналізу) |
+| `broker_transport_options.visibility_timeout` | 3600 с | > `time_limit`, інакше Redis перевидасть задачу, що ще виконується |
+| Docker limits | `cpus: 2`, `mem_limit: 3g` | Пік пам'яті — декодування 10-хв запису (≈ 77 МБ float32) + модель + PNG; запас |
+
+## Деплой на AWS
+
+Рішення — [ADR-0008](adr/0008-aws-deploy-target.md): **одна EC2 + docker compose + S3**.
+
+| Ресурс | Конфігурація |
+|---|---|
+| EC2 | `t3.large` (2 vCPU, 8 ГБ), Ubuntu LTS, EBS gp3 30 ГБ, Elastic IP. Вартість — `TODO: verify` в AWS Pricing Calculator; розглянути Savings Plan або Graviton (`t4g`, потребує arm64-образів) |
+| Мережа | Security Group: 443/80 — всі; 22 — лише IP автора (або SSM Session Manager замість SSH) |
+| TLS | Caddy з автоматичним Let's Encrypt; домен — `TODO` ([open-questions Q-09](open-questions.md)) |
+| S3 | `birdsound-media`, `birdsound-models` (versioning), `birdsound-backups`; Block Public Access; lifecycle з [06-data-model](06-data-model.md#політики-зберігання-та-видалення) |
+| IAM | Instance role з доступом лише до цих бакетів; IMDSv2 обов'язковий; жодних статичних ключів на інстансі |
+| Образи | GHCR (безкоштовно для публічних репо); ECR — альтернатива |
+| Бюджет | AWS Budgets: алерти на 50 % і 100 % місячного ліміту (ліміт — [open-questions Q-09](open-questions.md)) |
+
+### Процес деплою
+
+1. Git-тег `vX.Y.Z` → CI збирає і пушить образи в GHCR (`:vX.Y.Z`).
+2. Ручне підтвердження job-а `deploy` (GitHub Environment `production`).
+3. Job по SSH (або SSM Run Command): `IMAGE_TAG=vX.Y.Z docker compose pull` → `docker compose run --rm migrate` → `docker compose up -d api beat` → rolling restart worker-а (див. нижче).
+4. Smoke-перевірка: `/ready` = 200, тестовий аналіз фікстури → `done`.
+
+**Міграції** мають бути зворотно сумісними з попередньою версією коду (expand → migrate → contract), бо старий worker ще може обробляти задачі під час оновлення.
+
+### Секрети
+
+AWS SSM Parameter Store (SecureString) → скрипт деплою рендерить `.env` на інстансі з правами `600`, використовуючи instance role. У GitHub Secrets — лише SSH-ключ деплою (або OIDC-роль для SSM). Секрети ніколи не потрапляють в образи і git.
+
+### Бекапи і відновлення
+
+| Що | Як | Зберігання |
+|---|---|---|
+| Postgres | `pg_dump -Fc` щоночі (cron-контейнер) → `s3://birdsound-backups/postgres/YYYY-MM-DD.dump` | 14 днів |
+| S3-медіа | не бекапиться (відновлюваний / тимчасовий контент); моделі — versioning бакета | — |
+| Моделі | бакет з versioning + MLflow | постійно |
+
+**RPO** ≤ 24 год, **RTO** ≤ 1 год (демо-проєкт). Процедура відновлення перевіряється один раз у P8-T6 і документується тут: *TODO після P8-T6*.
+
+## Оновлення моделі без даунтайму
+
+1. Нова модель зареєстрована (`register.py`) і пройшла гейт ([09-testing-and-quality](09-testing-and-quality.md#регресійний-гейт-моделі)).
+2. `UPDATE model_versions SET is_default` (через `register.py --default`) — нові аналізи з `model_version=None` отримують нову версію; аналізи вже в черзі зберігають свою `model_version_id`.
+3. Rolling restart worker-а: `docker compose up -d --scale worker=2 --no-recreate` → новий контейнер завантажує модель і стає `ready` → старий отримує `SIGTERM` (Celery warm shutdown дочікується поточних задач) → `--scale worker=1`.
+4. Worker на старті кешує **кілька** версій моделей (дефолтну + ті, що згадуються в черзі), тому аналіз, створений зі старою версією, обробляється нею ж.
+5. Відкат — повернути `is_default` попередній версії; перезапуск не потрібен для нових аналізів, якщо стара версія ще в кеші worker-а.
+
+Гарячий reload без рестарту (перечитування `model_versions` раз на хвилину) — можливе спрощення пізніше; rolling restart простіший і надійніший для старту.
+
+## Спостережуваність
+
+### Логи
+
+structlog → JSON у stdout → Docker json-file driver з ротацією (`max-size: 10m`, `max-file: 5`). Поля: `ts`, `level`, `service`, `event`, `request_id`, `analysis_id`, `model_version`, `duration_ms`. На AWS — опційно CloudWatch Logs agent ([open-questions Q-09](open-questions.md)). Аудіо і PII в логи не пишуться.
+
+### Метрики (Prometheus)
+
+| Метрика | Тип | Мітки | Сервіс |
+|---|---|---|---|
+| `birdsound_http_requests_total` | counter | `route`, `method`, `status` | api |
+| `birdsound_http_request_duration_seconds` | histogram | `route` | api |
+| `birdsound_uploads_rejected_total` | counter | `code` | api |
+| `birdsound_analysis_total` | counter | `status` (`done`/`failed`), `error_code` | worker |
+| `birdsound_analysis_duration_seconds` | histogram | `stage` (`decode`, `features`, `inference`, `postprocess`, `persist`, `total`) | worker |
+| `birdsound_analysis_queue_wait_seconds` | histogram | — | worker |
+| `birdsound_audio_duration_seconds` | histogram | — | worker |
+| `birdsound_queue_length` | gauge | `queue` | beat (експортер) |
+| `birdsound_detection_max_confidence` | histogram | `species` | worker |
+| `birdsound_analysis_empty_total` | counter | — | worker |
+| `birdsound_model_info` | gauge (=1) | `model_version`, `config_hash` | worker |
+
+Bucket-и гістограми тривалості: `0.25, 0.5, 1, 2, 5, 10, 20, 60, 120, 300`.
+
+### Grafana-дашборд «BirdSound Overview»
+
+Ряди: **API** (RPS, 4xx/5xx, p95), **Аналізи** (throughput, p50/p95 за стадіями, частка `failed`, черга і час очікування), **Модель** (розподіл `max_confidence`, частка порожніх результатів, детекції по видах, активна версія), **Ресурси** (CPU/пам'ять контейнерів — node-exporter/cAdvisor, опційно).
+
+### Алерти
+
+| Алерт | Умова | Severity | Runbook |
+|---|---|---|---|
+| `QueueBacklog` | `birdsound_queue_length > 20` протягом 10 хв | warning | перевірити worker-и, масштабувати `--scale worker` |
+| `AnalysisFailureRate` | частка `failed` > 10 % за 15 хв | critical | логи worker-а за `error_code`; S3/БД доступні? |
+| `NotReady` | `/ready` ≠ 200 протягом 5 хв | critical | яка залежність впала (тіло відповіді `/ready`) |
+| `SlowAnalysis` | p95 `total` > 30 с протягом 15 хв | warning | стадія з найбільшим часом; CPU steal на t3 (кредити!) |
+| `DiskFull` | вільно < 20 % на EBS | warning | очистити Docker-образи, перевірити логи |
+| `BackupMissing` | немає бекапу за останні 26 год | warning | лог cron-контейнера |
+| `ConfidenceDrift` (stretch) | PSI розподілу `max_confidence` > 0.2 за тиждень | info | [08-detailed-plan P9-T4](08-detailed-plan.md#p9-t4-моніторинг-дрейфу-впевненостей) |
+
+Канал доставки — email або Telegram (Grafana contact point). Примітка: інстанси `t3` працюють на CPU-кредитах — тривале навантаження вичерпує кредити (або включає платний unlimited-режим); стежити за `CPUCreditBalance` у CloudWatch.
+
+## Runbook (скелет)
+
+Заповнюється у P8-T7. Для кожного алерту: симптом → перші 3 команди діагностики → типові причини → дії → як перевірити, що виправлено.
+
+## Джерела
+
+- Celery: Optimizing, worker settings — https://docs.celeryq.dev/en/stable/userguide/optimizing.html
+- Docker Compose — https://docs.docker.com/compose/
+- Caddy automatic HTTPS — https://caddyserver.com/docs/automatic-https
+- Prometheus histograms — https://prometheus.io/docs/practices/histograms/
+- AWS EC2 instance roles / IMDSv2 — https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html
+- AWS T3 CPU credits — https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-performance-instances.html
