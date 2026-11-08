@@ -1,0 +1,54 @@
+# --- Audio: never commit recordings (datasets live outside git, see docs/04-ml-design.md) ---
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.oga
+*.opus
+*.m4a
+*.aac
+*.webm
+*.aiff
+*.aif
+
+# --- ML data and artifacts (manifests in ml/data/manifests ARE committed) ---
+ml/data/raw/
+ml/data/audio/
+ml/data/cache/
+ml/data/tmp/
+mlruns/
+mlartifacts/
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.npy
+*.npz
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.ipynb_checkpoints/
+
+# --- Editors / OS ---
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db

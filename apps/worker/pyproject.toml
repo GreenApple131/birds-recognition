@@ -1,0 +1,17 @@
+[project]
+name = "birdsound-worker"
+version = "0.1.0"
+description = "Celery worker: decode, windows, log-mel, ONNX inference, aggregation"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "audio-core",
+    "birdsound-db",
+]
+
+[tool.uv.sources]
+audio-core = { workspace = true }
+birdsound-db = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"

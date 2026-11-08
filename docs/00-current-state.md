@@ -13,16 +13,20 @@
 
 Коду, конфігів, даних, CI немає. Репозиторій **ще не ініціалізований як git** (`git init` — перша дія фази 0, див. [P0-T1](08-detailed-plan.md#p0-t1-ініціалізація-репозиторію-і-uv-workspace)).
 
-## Локальне середовище (виявлене)
+## Локальне середовище
 
-| Інструмент | Стан | Наслідок |
+Розробка ведеться у **WSL2 (Ubuntu 24.04)**; репозиторій лежить у файловій системі WSL — `~/Coding/birds-recognition` (не `/mnt/c`, бо I/O через межу Windows↔WSL повільний). VS Code підключається через «WSL: Open Folder».
+
+| Інструмент | Стан (оновлено 2026-11-08, P0-T1) | Наслідок |
 |---|---|---|
-| OS | Windows 11 Pro | Docker Desktop + WSL2; шляхи й скрипти мають працювати в Git Bash / WSL |
-| Python | 3.11.3 (системний) | Базова версія проєкту — **3.13**, ставиться через uv поруч із системною (рішення автора, див. [open-questions Q-12](open-questions.md)) |
-| git | встановлено | — |
-| Docker | **не встановлено** | Блокер для фази 0 (`make up`). Встановити Docker Desktop |
+| OS | Windows 11 Pro + WSL2 Ubuntu 24.04 (12 ядер, 23 ГБ RAM) | Скрипти й Makefile — під Linux, як і CI |
+| Python | системний 3.12 у WSL; проєктний **3.13.18** через uv 0.13 | Рішення автора ([open-questions Q-12](open-questions.md)) |
+| ML-стек на 3.13 | перевірено: torch 2.15 (CPU), torchaudio 2.11.1, torchvision 0.29, onnxruntime 1.31, onnx 1.23, librosa 1.0.0, timm 1.0.31 | Колеса є; torchaudio відстає від torch, librosa — новий мажорний реліз ([Q-13](open-questions.md)) |
+| git | встановлено, ідентичність налаштована | Гілка `main` |
+| Docker | **не встановлено** | Docker Engine у WSL (рішення автора); встановлює автор (потрібен `sudo`) |
+| make, ffmpeg | **не встановлено** | `sudo apt install make ffmpeg` разом із Docker |
 | Node.js | **не встановлено** | Mermaid-діаграми перевіряються рендером на GitHub / у VS Code (не через `mermaid-cli`) |
-| NVIDIA GPU | **не виявлено** (`nvidia-smi` відсутній) | Навчання: CPU локально + Kaggle/Colab GPU (див. [04-ml-design](04-ml-design.md#навчання)) |
+| NVIDIA GPU | **не виявлено** | Навчання: CPU локально + Kaggle/Colab GPU (див. [04-ml-design](04-ml-design.md#навчання)) |
 
 ## Прийняті під час планування рішення автора
 
@@ -33,3 +37,5 @@
 | Часовий бюджет | 20+ год/тиждень → роадмапа ≈ 13 тижнів до публічного демо |
 | Валідація Mermaid | Ручна перевірка + рендер на GitHub |
 | Версія Python | 3.13 (оновлення з локальної 3.11) |
+| Середовище розробки | WSL2 Ubuntu 24.04, репо у `~/Coding`, Docker Engine у WSL |
+| Git | Гілка `main`, окремий коміт на кожну задачу плану; push — лише з дозволу автора |

@@ -1,0 +1,15 @@
+[project]
+name = "birdsound-ml"
+version = "0.1.0"
+description = "Offline ML pipeline: data, training, evaluation, ONNX export, model registration"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "audio-core",
+]
+
+[tool.uv.sources]
+audio-core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"

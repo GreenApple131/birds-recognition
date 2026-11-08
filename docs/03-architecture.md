@@ -33,18 +33,22 @@
 
 ```
 apps/
-  api/            # FastAPI: routers, schemas (Pydantic), services, SSE; монтує web
-  worker/         # Celery app, tasks, inference (ONNX Runtime), генерація PNG
-  web/            # Jinja2-шаблони, HTMX-фрагменти, static (wavesurfer.js, CSS)
+  api/            # src/birdsound_api — FastAPI: routers, schemas (Pydantic), services, SSE; монтує web
+  worker/         # src/birdsound_worker — Celery app, tasks, inference (ONNX Runtime), генерація PNG
+  web/            # Jinja2-шаблони, HTMX-фрагменти, static (wavesurfer.js, CSS) — не Python-пакет
 packages/
-  audio_core/     # спільний pre/postprocessing (train + serve), PreprocessingConfig
-  db/             # SQLAlchemy-моделі + Alembic-міграції (спільні для api і worker)
+  audio_core/     # src/audio_core — спільний pre/postprocessing (train + serve), PreprocessingConfig
+  db/             # src/birdsound_db — SQLAlchemy-моделі + Alembic-міграції (спільні для api і worker)
 ml/
-  data/           # скрипти завантаження метаданих/аудіо, маніфести CSV/Parquet (без аудіо в git)
+  src/birdsound_ml/
+    data/         # завантаження метаданих/аудіо, маніфести, спліт
+    training/     # Dataset, моделі, цикл навчання
+    evaluation/   # метрики, пороги, звіти, регресійний гейт
+    export/       # ONNX-експорт, паритет, model card, реєстрація
+  data/           # ДАНІ: manifests/ (у git), raw/ audio/ cache/ (gitignored)
+  configs/        # YAML-конфіги запусків навчання
   notebooks/      # EDA, теорія DSP, аналіз помилок
-  training/       # Dataset, моделі, цикл навчання, конфіги (YAML)
-  evaluation/     # метрики, пороги, звіти
-  export/         # ONNX-експорт, паритет, model card, реєстрація
+  reports/        # згенеровані звіти й графіки (у git)
 infra/
   docker/         # Dockerfile-и (api, worker, ml)
   compose/        # docker-compose.yml + override-и (dev, prod, ml)
@@ -56,6 +60,8 @@ tests/
 ```
 
 Python-проєкт — **uv workspace** (`apps/*`, `packages/*`, `ml` як члени), **Python 3.13** (керується через uv: `uv python install 3.13`, системний Python не використовується). Пакет `packages/db` додано відносно ТЗ: моделі БД потрібні і в `api`, і в `worker` — дублювання так само небезпечне, як і для препроцесингу.
+
+**Конвенція шляхів у документації:** код офлайн-пайплайну живе в пакеті `birdsound_ml`. Шлях на кшталт `ml/data/fetch_metadata.py` в інших документах означає модуль `ml/src/birdsound_ml/data/fetch_metadata.py`, який запускається як `uv run python -m birdsound_ml.data.fetch_metadata`. `ml/evaluation/reports/` і `reports/` означають `ml/reports/`, а `ml/training/configs/` — `ml/configs/`. Усі пакети використовують src-layout і backend `uv_build`; кореневий `pyproject.toml` — віртуальний (`package = false`) і просто підтягує всіх членів workspace, тому `uv sync` ставить усе в один `.venv`.
 
 ---
 

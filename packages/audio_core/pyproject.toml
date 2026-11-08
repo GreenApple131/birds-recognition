@@ -1,0 +1,10 @@
+[project]
+name = "audio-core"
+version = "0.1.0"
+description = "Shared audio preprocessing and postprocessing for training and serving (single source of truth, no training/serving skew)"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"

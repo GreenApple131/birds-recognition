@@ -1,0 +1,40 @@
+[project]
+name = "birdsound"
+version = "0.1.0"
+description = "BirdSound ID — bird sound recognition: from spectrograms and a CNN to a FastAPI service"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "audio-core",
+    "birdsound-db",
+    "birdsound-api",
+    "birdsound-worker",
+    "birdsound-ml",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["apps/api", "apps/worker", "packages/*", "ml"]
+
+[tool.uv.sources]
+audio-core = { workspace = true }
+birdsound-db = { workspace = true }
+birdsound-api = { workspace = true }
+birdsound-worker = { workspace = true }
+birdsound-ml = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
+markers = [
+    "integration: needs docker compose services",
+    "e2e: full flow through HTTP against docker compose",
+    "ml: ML checks (overfit, parity, determinism)",
+]
