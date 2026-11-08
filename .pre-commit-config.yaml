@@ -1,0 +1,58 @@
+# Install once per clone: `make hooks` (= uv run pre-commit install).
+# Run on everything:      `uv run pre-commit run --all-files`.
+minimum_pre_commit_version: "4.0.0"
+
+repos:
+  # --- Generic file hygiene ---
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: ["--markdown-linebreak-ext=md"]
+
+  # --- Notebooks: strip outputs/execution counts (rendered results go to ml/reports/ as HTML/PNG) ---
+  - repo: https://github.com/kynan/nbstripout
+    rev: 0.9.1
+    hooks:
+      - id: nbstripout
+        files: ^ml/notebooks/
+
+  # --- Project tools: versions come from uv.lock, same as `make lint` and CI ---
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi, jupyter]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format --force-exclude
+        language: system
+        types_or: [python, pyi, jupyter]
+      - id: mypy
+        name: mypy
+        # whole project from [tool.mypy] files: mypy needs the full import graph, not just staged files
+        entry: uv run mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      # Last line of defence after .gitignore (which `git add -f` bypasses).
+      - id: forbid-audio
+        name: forbid audio files (datasets live outside git, see docs/04-ml-design.md)
+        language: fail
+        entry: "Audio files must not be committed:"
+        files: '(?i)\.(wav|mp3|flac|ogg|oga|opus|m4a|aac|webm|aiff?)$'
+      - id: forbid-ml-artifacts
+        name: forbid ML artifacts (checkpoints, ONNX, feature caches)
+        language: fail
+        entry: "ML artifacts must not be committed (use the model registry / S3):"
+        files: '(?i)\.(onnx|pt|pth|ckpt|npy|npz)$'
