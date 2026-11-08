@@ -59,7 +59,7 @@
 
 ## Що далі робити руками
 
-1. **Встановити Docker Desktop (WSL2) і uv**, поставити Python 3.13 через `uv python install 3.13` — без цього фаза 0 не стартує.
+1. **Встановити uv, ffmpeg і Docker-рантайм** (на Mac: `brew install uv ffmpeg` + Docker Desktop / OrbStack / Colima, див. [Q-26](open-questions.md)), поставити Python 3.13 через `uv python install 3.13` — без цього фаза 0 не стартує. Інструкція для першого запуску — у кореневому `CLAUDE.md`.
 2. **Зареєструватися на xeno-canto**, підтвердити email і взяти API-ключ; прочитати документацію API v3 і закрити [Q-01](open-questions.md).
 3. **Створити GitHub-репозиторій** (публічний — для GHCR і портфоліо) і виконати P0-T1 (`git init`, структура, `.gitignore`).
 4. **Пройти чекліст [08-detailed-plan](08-detailed-plan.md) фази 0–1** і завести задачі як GitHub Issues (ID задачі = заголовок issue).
