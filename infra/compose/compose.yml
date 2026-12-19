@@ -1,8 +1,9 @@
 # BirdSound ID local stack. Use the Makefile: `make up` | `make up-ml` | `make up-obs` | `make down`.
 # Services, ports and resources: docs/10-ops-and-deploy.md.
 #
-# Credentials below are DEV-ONLY defaults, overridable from the environment;
-# P0-T4 moves them to .env / .env.example. Host ports bind to 127.0.0.1 only (not the LAN).
+# Variables come from .env in the repository root (`cp .env.example .env`; the Makefile passes
+# --env-file). ${VAR:?...} = required: compose refuses to start and names the variable.
+# Host ports bind to 127.0.0.1 only (not the LAN).
 name: birdsound
 
 x-logging: &logging
@@ -11,16 +12,23 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
+# Settings of api/worker/beat/migrate/s3-init (birdsound_common.settings). Addresses are
+# in-network (postgres:5432, s3:9000): .env holds the host ones (localhost:5433, ...).
 x-app-env: &app-env
-  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-birdsound}:${POSTGRES_PASSWORD:-birdsound}@postgres:5432/${POSTGRES_DB:-birdsound}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env, see .env.example}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env, see .env.example}
+  POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env, see .env.example}
   REDIS_URL: redis://redis:6379/0
   S3_ENDPOINT: http://s3:9000
-  S3_PUBLIC_ENDPOINT: http://localhost:9000
-  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-birdsound}
-  S3_SECRET_KEY: ${S3_SECRET_KEY:-birdsound-dev-secret}
-  S3_BUCKET_MEDIA: birdsound-media
-  S3_BUCKET_MODELS: birdsound-models
-  S3_BUCKET_MLFLOW: birdsound-mlflow
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:?set S3_PUBLIC_ENDPOINT in .env, see .env.example}
+  S3_REGION: ${S3_REGION:?set S3_REGION in .env, see .env.example}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env, see .env.example}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env, see .env.example}
+  S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:?set S3_BUCKET_MEDIA in .env, see .env.example}
+  S3_BUCKET_MODELS: ${S3_BUCKET_MODELS:?set S3_BUCKET_MODELS in .env, see .env.example}
+  S3_BUCKET_MLFLOW: ${S3_BUCKET_MLFLOW:?set S3_BUCKET_MLFLOW in .env, see .env.example}
 
 # Every service that runs an image also gets its build section: compose then builds
 # the image if it is missing instead of trying to pull it from a registry.
@@ -137,17 +145,18 @@ services:
   postgres:
     image: postgres:18.7-trixie
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-birdsound}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-birdsound}
-      POSTGRES_DB: ${POSTGRES_DB:-birdsound}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env, see .env.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env, see .env.example}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env, see .env.example}
     volumes:
       # Postgres 18+ images keep data in /var/lib/postgresql/<major>/docker: mount the parent,
       # so a future major upgrade (pg_upgrade --link) sees both versions on one volume.
       - pgdata:/var/lib/postgresql
       - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
     ports:
-      # 5433 on the host: a local (Homebrew) Postgres usually holds 5432
-      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+      # POSTGRES_PORT in .env = the port host-side code connects to (5433: a local
+      # Homebrew Postgres usually holds 5432). Containers use 5432 inside the network.
+      - "127.0.0.1:${POSTGRES_PORT:?set POSTGRES_PORT in .env, see .env.example}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
@@ -178,8 +187,8 @@ services:
   s3:
     image: rustfs/rustfs:1.1.0
     environment:
-      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-birdsound}
-      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-birdsound-dev-secret}
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env, see .env.example}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env, see .env.example}
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_CONSOLE_ENABLE: "true"
       RUSTFS_CONSOLE_ADDRESS: ":9001"
@@ -210,8 +219,8 @@ services:
       - server
       - --host=0.0.0.0
       - --port=5000
-      - --backend-store-uri=postgresql+psycopg://${POSTGRES_USER:-birdsound}:${POSTGRES_PASSWORD:-birdsound}@postgres:5432/mlflow
-      - --artifacts-destination=s3://birdsound-mlflow/mlflow
+      - --backend-store-uri=postgresql+psycopg://${POSTGRES_USER:?set POSTGRES_USER in .env, see .env.example}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env, see .env.example}@postgres:5432/mlflow
+      - --artifacts-destination=s3://${S3_BUCKET_MLFLOW:?set S3_BUCKET_MLFLOW in .env, see .env.example}/mlflow
       - --serve-artifacts
       - --workers=1  # default spawns several processes (~2.5 GB RAM); one is plenty locally
       # Host-header allow-list (DNS rebinding protection): the browser uses localhost,
@@ -222,9 +231,9 @@ services:
       # Background job runners (huey consumers) serve GenAI features we do not use:
       # ~8 processes x ~240 MB. Experiment tracking works without them.
       MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
-      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-birdsound}
-      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-birdsound-dev-secret}
-      AWS_DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env, see .env.example}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env, see .env.example}
+      AWS_DEFAULT_REGION: ${S3_REGION:?set S3_REGION in .env, see .env.example}
     ports:
       # 5001 on the host: macOS AirPlay Receiver (ControlCenter) holds 5000
       - "127.0.0.1:${MLFLOW_HOST_PORT:-5001}:5000"
@@ -267,7 +276,7 @@ services:
     image: grafana/grafana:13.4.0
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env, see .env.example}
     volumes:
       - ../grafana/provisioning:/etc/grafana/provisioning:ro
       - grafanadata:/var/lib/grafana

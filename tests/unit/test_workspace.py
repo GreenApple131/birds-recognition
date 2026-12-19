@@ -7,6 +7,7 @@ import pytest
 
 WORKSPACE_PACKAGES = [
     "audio_core",
+    "birdsound_common",
     "birdsound_db",
     "birdsound_api",
     "birdsound_worker",

@@ -5,13 +5,13 @@ touches a liveness file every time it publishes a task, and the healthcheck chec
 that the file is fresh. Kept free of Celery imports so the check starts fast.
 """
 
-import os
 import sys
 import time
 from pathlib import Path
 
-BEAT_LIVENESS_FILE = Path(os.environ.get("BEAT_LIVENESS_FILE", "/tmp/birdsound-beat-alive"))
-# 3 heartbeat intervals (celery_app.HEARTBEAT_INTERVAL_S): one late publish is not a failure.
+# A fixed path, not a setting: beat and its healthcheck run in the same container.
+BEAT_LIVENESS_FILE = Path("/tmp/birdsound-beat-alive")
+# 3 heartbeat intervals (app_factory.HEARTBEAT_INTERVAL_S): one late publish is not a failure.
 BEAT_MAX_AGE_S = 90.0
 
 

@@ -36,6 +36,7 @@ COPY pyproject.toml uv.lock ./
 COPY apps/api/pyproject.toml apps/api/
 COPY apps/worker/pyproject.toml apps/worker/
 COPY packages/audio_core/pyproject.toml packages/audio_core/
+COPY packages/common/pyproject.toml packages/common/
 COPY packages/db/pyproject.toml packages/db/
 COPY ml/pyproject.toml ml/
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -75,7 +76,8 @@ FROM runtime AS api
 COPY --from=builder /opt/venv /opt/venv
 USER app
 EXPOSE 8000
-CMD ["uvicorn", "birdsound_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+# --factory: uvicorn calls create_app() in each worker process (settings load there)
+CMD ["uvicorn", "birdsound_api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
 
 # ---------------------------------------------------------------------------
 FROM runtime AS worker

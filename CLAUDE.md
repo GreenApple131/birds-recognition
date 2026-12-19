@@ -31,15 +31,18 @@
 | Локальне S3 | **RustFS** замість MinIO, сервіс `s3` ([ADR-0011](docs/adr/0011-local-s3-rustfs.md)) |
 | Postgres | **18.7** (не 19.0) |
 | torch у worker-і | CPU-only, доданий уже в P0-T3 (рішення автора) |
+| Конфігурація | `packages/common` (`birdsound_common.settings`): міксини `PostgresSettings`/`RedisSettings`/`S3Settings`, сервіси складають свої `ApiSettings`/`WorkerSettings` (P0-T4) |
+| Підключення до БД | Частини `POSTGRES_HOST/PORT/USER/PASSWORD/DB`, **не** `DATABASE_URL`; URL — `birdsound_db.connection.database_url()` |
 | Git | Гілка `main`; **окремий коміт на кожну задачу плану** (`P0-T2: ...` у заголовку); **push — лише з явного дозволу автора** |
 
 ## Конвенції коду
 
-- Пакети: `apps/api` → `birdsound_api`, `apps/worker` → `birdsound_worker`, `packages/audio_core` → `audio_core`, `packages/db` → `birdsound_db`, `ml` → `birdsound_ml`. `apps/web` — шаблони/статика, не Python-пакет.
+- Пакети: `apps/api` → `birdsound_api`, `apps/worker` → `birdsound_worker`, `packages/audio_core` → `audio_core`, `packages/common` → `birdsound_common`, `packages/db` → `birdsound_db`, `ml` → `birdsound_ml`. `apps/web` — шаблони/статика, не Python-пакет.
 - Кореневий `pyproject.toml` віртуальний (`[tool.uv] package = false`) і залежить від усіх членів → `uv sync` ставить усе в один `.venv`.
 - Шляхи `ml/data/x.py`, `ml/training/...` у документах = модулі `ml/src/birdsound_ml/...` (див. «Конвенція шляхів» у [docs/03-architecture.md](docs/03-architecture.md#пропонована-структура-репозиторію)). Дані — `ml/data/` (у git лише `manifests/`), звіти — `ml/reports/`, конфіги — `ml/configs/`.
 - **Аудіо, датасети, кеш фіч, чекпоінти, `.onnx` — ніколи в git** (`.gitignore` це блокує).
 - **Головний архітектурний принцип:** весь препроцесинг/постпроцесинг — лише в `packages/audio_core`, спільний для навчання і worker-а; параметри — `PreprocessingConfig` з `config_hash`. Не дублювати DSP-код деінде.
+- **Конфіг — лише через `Settings` + `load_settings()`**, ніякого `os.environ` у коді сервісів. Нова змінна = поле в `Settings` + рядок у `.env.example` (інакше впаде `tests/unit/test_settings.py`). Секрети — `SecretStr`. Точки входу — фабрики (`create_app`, `create_celery_app`); імпорт модулів не читає оточення.
 - Тести: `uv run pytest` (маркери `integration`, `e2e`, `ml` оголошені в кореневому `pyproject.toml`).
 
 ## Стан роботи
@@ -49,9 +52,9 @@
 | Документація | ✅ | 25 файлів у `docs/`, посилання/якорі перевірені скриптом |
 | **P0-T1** Ініціалізація репо і uv workspace | ✅ | Скелет тек з `.gitkeep`, 5 пакетів, `tests/unit/test_workspace.py` (6 тестів зелені на Linux), `.gitignore` перевірено `git check-ignore` |
 | **P0-T2** Лінтери, типи, pre-commit | ✅ | ruff 0.17 + mypy 2.4 + pre-commit 4.7 (dev-група, версії з `uv.lock`); локальні хуки `uv run`; заборона аудіо/ML-артефактів (`language: fail`); `Makefile`: `lint`/`format`/`test`/`hooks`/`pre-commit`. Після клонування — `make install` (ставить git-хуки) |
-| **P0-T3** Docker-образи і compose | ✅ | `infra/docker/Dockerfile` (цілі `api`/`worker`), `infra/compose/compose.yml` (default + профілі `ml`, `obs`); `make up` → усе healthy за ~10 с; `/health` 200; heartbeat beat→Redis→worker кожні 30 с; 16 юніт + 4 інтеграційні тести (`make test-integration`). Креди в compose — dev-дефолти `${VAR:-...}` |
-| P0-T4 Конфігурація (pydantic-settings, `.env.example`) | ⏭ **наступна** | Замінити `os.environ`/дефолти в `celery_app.py`, `migrate.py`, `init_buckets.py`, `tests/integration/test_stack.py` і compose на `Settings` + `.env` |
-| P0-T5 CI-скелет (GitHub Actions) | ⏳ | Remote `origin` є; push — лише з дозволу автора |
+| **P0-T3** Docker-образи і compose | ✅ | `infra/docker/Dockerfile` (цілі `api`/`worker`), `infra/compose/compose.yml` (default + профілі `ml`, `obs`); `make up` → усе healthy за ~10 с; `/health` 200; heartbeat beat→Redis→worker кожні 30 с; 16 юніт + 4 інтеграційні тести (`make test-integration`). Креди в compose — dev-дефолти `${VAR:-...}` (у P0-T4 перенесено в `.env`) |
+| **P0-T4** Конфігурація | ✅ | `packages/common` + `ApiSettings`/`WorkerSettings`; `.env.example` (хостові значення), compose бере `.env` через `--env-file` і `${VAR:?...}`; fail-fast з іменами змінних (`ConfigError`); uvicorn `--factory`, `app_factory.create_celery_app` + `@shared_task`; 34 юніт + 4 інтеграційні тести |
+| P0-T5 CI-скелет (GitHub Actions) | ⏭ **наступна** | Remote `origin` є; push — лише з дозволу автора. У CI для юніт-тестів `.env` не потрібен (вони беруть `.env.example`); для `docker build` — теж |
 
 Перед кожною задачею: прочитати її в `docs/08-detailed-plan.md`, виконати кроки, **перевірити DoD командою/тестом**, коротко записати відповіді на «навчальний чекпоінт» у [docs/learning-log.md](docs/learning-log.md), закомітити. Нові невирішені питання — у `docs/open-questions.md` з дефолтом, без блокування.
 
@@ -64,7 +67,8 @@ uv python install 3.13
 git clone <repo-url> && cd birds-recognition
 uv sync
 make install             # uv sync + pre-commit install
-make lint && make test   # очікується: 16 passed
+make lint && make test   # очікується: 34 passed
+cp .env.example .env     # без нього make up підкаже те саме
 make up && make test-integration   # Docker Desktop має бути запущений; 4 passed
 ```
 
@@ -81,9 +85,11 @@ make up && make test-integration   # Docker Desktop має бути запуще
 - ruff 0.17 форматує Python-блоки в Markdown — `*.md` виключено з `ruff format`.
 - У shell автора pyenv виставляє `VIRTUAL_ENV=~/.pyenv/versions/3.13.11`; uv ігнорує його і бере `.venv`, але друкує попередження. Нешкідливо.
 - **Диск Mac майже повний** (~8–18 ГБ вільних, коливається). На P0-T3 збірка заповнила його до 100%, і ВМ Docker Desktop перейшла в read-only (`meta.db: read-only file system`, потім «Docker Desktop is unable to start»). Лікування: перезапуск Docker Desktop, `docker builder prune -af`. Перед важкими збірками перевіряти `df -h /System/Volumes/Data`.
-- **Порти на Mac:** 5432 зайнятий локальним `postgresql@14` (brew services), 5000 — AirPlay Receiver. Тому compose публікує Postgres на **5433**, MLflow на **5001** (`POSTGRES_HOST_PORT`/`MLFLOW_HOST_PORT`).
+- **Порти на Mac:** 5432 зайнятий локальним `postgresql@14` (brew services), 5000 — AirPlay Receiver. Тому compose публікує Postgres на **5433**, MLflow на **5001** (`POSTGRES_PORT`/`MLFLOW_HOST_PORT` у `.env`).
 - **MinIO більше немає в реєстрах** (Docker Hub, quay.io) → RustFS ([ADR-0011](docs/adr/0011-local-s3-rustfs.md)). RustFS — лише path-style адресація: boto3 з `Config(s3={"addressing_style": "path"})`.
 - **SQLAlchemy 2.1:** `postgresql://` за замовчуванням = psycopg 3, не psycopg2. Завжди писати `postgresql+psycopg://`.
 - **MLflow 3:** без `MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false` і `--workers=1` з'їдає ~2.5 ГБ RAM (huey-консьюмери). У compose вже налаштовано.
 - **Starlette TestClient** вимагає `httpx2` (а не `httpx`, deprecated). Типи boto3 — dev-залежність `types-boto3[s3]`, Celery — `celery-types`.
 - `cpus: 2` у compose не змінює `torch.get_num_threads()` (=8): потоки ORT/torch треба обмежувати явно (фази 5–6).
+- **`.env` — хостові адреси** (`localhost:5433`, `localhost:9000`), контейнерам compose передає мережеві (`postgres:5432`) через `environment:`. `POSTGRES_PASSWORD` контейнер застосовує лише при створенні тому `pgdata`: зміна в `.env` потребує `ALTER USER` або нового тому.
+- **pydantic-settings:** порожня змінна = відсутня (`env_ignore_empty`); оточення має пріоритет над `.env`, тож у тестах — фікстура `env_example` (чистить оточення, дає шлях до `.env.example`). mypy потребує плагіна `pydantic.mypy` (уже в `pyproject.toml`), інакше `Settings()` — «missing named argument».

@@ -38,6 +38,7 @@ apps/
   web/            # Jinja2-шаблони, HTMX-фрагменти, static (wavesurfer.js, CSS) — не Python-пакет
 packages/
   audio_core/     # src/audio_core — спільний pre/postprocessing (train + serve), PreprocessingConfig
+  common/         # src/birdsound_common — спільний сервісний код api і worker: Settings (pydantic-settings)
   db/             # src/birdsound_db — SQLAlchemy-моделі + Alembic-міграції (спільні для api і worker)
 ml/
   src/birdsound_ml/
@@ -59,7 +60,7 @@ tests/
   unit/ integration/ e2e/ load/ fixtures/
 ```
 
-Python-проєкт — **uv workspace** (`apps/*`, `packages/*`, `ml` як члени), **Python 3.13** (керується через uv: `uv python install 3.13`, системний Python не використовується). Пакет `packages/db` додано відносно ТЗ: моделі БД потрібні і в `api`, і в `worker` — дублювання так само небезпечне, як і для препроцесингу.
+Python-проєкт — **uv workspace** (`apps/*`, `packages/*`, `ml` як члени), **Python 3.13** (керується через uv: `uv python install 3.13`, системний Python не використовується). Пакет `packages/db` додано відносно ТЗ: моделі БД потрібні і в `api`, і в `worker` — дублювання так само небезпечне, як і для препроцесингу. З тієї ж причини в P0-T4 з'явився `packages/common`: підключення до Postgres, Redis і S3 потрібні обом сервісам і `migrate`. Це пакет **сервісного** коду, а не «смітник»: DSP туди не потрапляє, бо воно живе в `audio_core`, як і моделі БД, що живуть у `db`.
 
 **Конвенція шляхів у документації:** код офлайн-пайплайну живе в пакеті `birdsound_ml`. Шлях на кшталт `ml/data/fetch_metadata.py` в інших документах означає модуль `ml/src/birdsound_ml/data/fetch_metadata.py`, який запускається як `uv run python -m birdsound_ml.data.fetch_metadata`. `ml/evaluation/reports/` і `reports/` означають `ml/reports/`, а `ml/training/configs/` — `ml/configs/`. Усі пакети використовують src-layout і backend `uv_build`; кореневий `pyproject.toml` — віртуальний (`package = false`) і просто підтягує всіх членів workspace, тому `uv sync` ставить усе в один `.venv`.
 
@@ -318,7 +319,7 @@ flowchart TB
 
 | Аспект | Рішення |
 |---|---|
-| **Конфігурація** | `pydantic-settings`, змінні оточення, `.env.example` у репо; секрети — не в git |
+| **Конфігурація** | `pydantic-settings`, змінні оточення, `.env.example` у репо; секрети — не в git. Спільні міксини `Settings` — у `packages/common`, fail-fast на старті ([10-ops-and-deploy](10-ops-and-deploy.md#конфігурація-і-змінні-оточення)) |
 | **Логування** | structlog, JSON у stdout; `request_id` (з заголовка `X-Request-ID` або згенерований) прокидається в задачу Celery як `correlation_id` |
 | **Безпека** | UUIDv4 як ідентифікатори (неможливо перебрати); перевірка вмісту файлу через ffprobe; ліміти розміру на рівні Caddy і API; S3-бакет приватний, доступ лише через presigned URL з TTL 15 хв; CORS вимкнено (same-origin) |
 | **Масштабування** | горизонтально — кількість worker-контейнерів і `--concurrency`; API — stateless; bottleneck — CPU worker-а |

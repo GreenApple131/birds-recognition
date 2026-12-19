@@ -7,12 +7,15 @@ from pathlib import Path
 
 import pytest
 
+from birdsound_common.settings import load_settings
 from birdsound_worker import healthcheck
-from birdsound_worker.celery_app import HEARTBEAT_INTERVAL_S, app
+from birdsound_worker.app_factory import HEARTBEAT_INTERVAL_S, create_celery_app
+from birdsound_worker.settings import WorkerSettings
 from birdsound_worker.tasks import heartbeat
 
 
-def test_beat_schedules_heartbeat() -> None:
+def test_beat_schedules_heartbeat(env_example: Path) -> None:
+    app = create_celery_app(load_settings(WorkerSettings, _env_file=env_example))
     entry = app.conf.beat_schedule["heartbeat"]
 
     assert entry["task"] == heartbeat.name

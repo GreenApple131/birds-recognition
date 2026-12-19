@@ -1,0 +1,12 @@
+[project]
+name = "birdsound-common"
+version = "0.1.0"
+description = "Shared service code for api and worker: typed configuration from the environment"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "pydantic-settings>=2.16.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"

@@ -18,26 +18,47 @@
 | `mlflow` | власний на базі `ghcr.io/mlflow/mlflow:v3.18.2` (+ psycopg 3, boto3) | **5001** → 5000 | `ml` | backend — БД `mlflow` у тому ж Postgres, артефакти — RustFS; `--workers=1`, job-runner-и вимкнено (~370 МБ RAM замість ~2.5 ГБ) |
 | `prometheus`, `grafana` | `prom/prometheus:v3.17.0`, `grafana/grafana:13.4.0` | 9090, 3000 | `obs` | provisioning з `infra/` |
 
-Хост-порти прив'язані до `127.0.0.1` (не видно в LAN). Postgres і MLflow мають нестандартні хост-порти, бо на Mac 5432 зазвичай зайнятий локальним Postgres, а 5000 — AirPlay Receiver; змінюються через `POSTGRES_HOST_PORT` / `MLFLOW_HOST_PORT`. Усередині docker-мережі сервіси звертаються один до одного за стандартними портами.
+Хост-порти прив'язані до `127.0.0.1` (не видно в LAN). Postgres і MLflow мають нестандартні хост-порти, бо на Mac 5432 зазвичай зайнятий локальним Postgres, а 5000 — AirPlay Receiver; змінюються через `POSTGRES_PORT` / `MLFLOW_HOST_PORT` у `.env`. Усередині docker-мережі сервіси звертаються один до одного за стандартними портами.
 
 Команди: `make up` (default), `make up-ml`, `make up-obs`, `make down`, `make ps`, `make logs S=worker`, `make test`, `make test-integration`, `make e2e` (фаза 6). `make up*` чекає (`--wait`), доки всі сервіси стануть `healthy`, а one-shot-и завершаться з кодом 0, максимум 2 хв.
 
 Версії образів пінуються до мінорної версії (перевірено 2026-12-19, [Q-18](open-questions.md)).
 
-### Ключові змінні оточення
+### Конфігурація і змінні оточення
 
-| Змінна | Приклад | Сервіс |
-|---|---|---|
-| `DATABASE_URL` | `postgresql+psycopg://birdsound:***@postgres:5432/birdsound` | api, worker |
-| `REDIS_URL` | `redis://redis:6379/0` | api, worker |
-| `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT` | `http://s3:9000`, `http://localhost:9000` | api, worker |
-| `S3_BUCKET_MEDIA`, `S3_BUCKET_MODELS` | `birdsound-media`, `birdsound-models` | api, worker |
-| `MODEL_VERSION` | `default` або `effb0-0.2.0` | worker |
-| `MAX_UPLOAD_BYTES`, `MAX_DURATION_S` | `52428800`, `600` | api |
-| `ANON_RETENTION_DAYS` | `30` | beat |
-| `ORT_INTRA_OP_THREADS` | `1` | worker |
-| `JWT_SECRET` | — (секрет) | api (v1) |
-| `XC_API_KEY` | — (секрет, лише `ml/`) | офлайн-скрипти |
+Уся конфігурація задається **змінними оточення** (12-factor). Код читає їх через `pydantic-settings` (P0-T4):
+
+- спільні міксини — у `packages/common` (`birdsound_common.settings`): `PostgresSettings`, `RedisSettings`, `S3Settings`;
+- кожен сервіс складає з них свій клас: `ApiSettings` (`birdsound_api.settings`), `WorkerSettings` (`birdsound_worker.settings`, для worker і beat), `migrate` бере `PostgresSettings`;
+- сервіс завантажує налаштування **один раз на старті** через `load_settings()`. Якщо змінної немає (або вона порожня) чи значення невалідне, процес падає з `ConfigError`, де названо саму змінну. Помилку видно відразу при старті, а не при першому запиті;
+- секрети мають тип `SecretStr`, тож не потрапляють у `repr`, логи й трейсбеки. Невалідні значення в повідомленні не повторюються, бо це може бути секрет із помилкою.
+
+Звідки беруться значення (вищий пріоритет — першим):
+
+1. оточення процесу: `environment:` у compose, CI, на AWS — `.env`, згенерований з SSM;
+2. файл `.env` у поточній теці — лише для запуску з хоста з кореня репо (`uv run`, `make test-integration`). В образах `.env` немає.
+
+`.env.example` у корені — шаблон з усіма змінними й коментарями. Локально: `cp .env.example .env`. Значення в ньому — для **хоста** (`localhost:5433`, `localhost:9000`). Контейнерам compose передає адреси всередині мережі (`postgres:5432`, `s3:9000`) через `environment:`, і вони перекривають хостові. Compose читає той самий `.env`, `make` передає його через `--env-file`. Обов'язкові змінні в `compose.yml` записані як `${VAR:?...}`, тож без них compose не стартує й називає змінну. Тест `tests/unit/test_settings.py` перевіряє, що `.env.example` містить 100 % полів `Settings`, сам є повною робочою конфігурацією і не містить зайвих змінних.
+
+| Змінна | Приклад (`.env.example`) | Сервіс | Статус |
+|---|---|---|---|
+| `POSTGRES_HOST`, `POSTGRES_PORT` | `localhost`, `5433` (у compose: `postgres`, `5432`) | api, worker, migrate | P0-T4 |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `birdsound`, секрет, `birdsound` | api, worker, migrate, контейнер `postgres`, mlflow | P0-T4 |
+| `REDIS_URL` | `redis://localhost:6379/0` | api, worker, beat | P0-T4 |
+| `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT` | `http://localhost:9000`; на AWS не задаються | api, worker, s3-init | P0-T4 |
+| `S3_REGION` | `us-east-1` | api, worker, s3-init, mlflow | P0-T4 |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `birdsound`, секрет; на AWS не задаються (instance role) | api, worker, s3-init, `s3`, mlflow | P0-T4 |
+| `S3_BUCKET_MEDIA`, `S3_BUCKET_MODELS` | `birdsound-media`, `birdsound-models` | api, worker, s3-init | P0-T4 |
+| `S3_BUCKET_MLFLOW` | `birdsound-mlflow` | s3-init, mlflow | P0-T4 |
+| `IMAGE_TAG`, `MLFLOW_HOST_PORT`, `GRAFANA_ADMIN_PASSWORD` | `dev`, `5001`, секрет | лише compose | P0-T4 |
+| `MODEL_VERSION` | `default` або `effb0-0.2.0` | worker | фаза 5–6 |
+| `MAX_UPLOAD_BYTES`, `MAX_DURATION_S` | `52428800`, `600` | api | фаза 6 |
+| `ANON_RETENTION_DAYS` | `30` | beat | фаза 6 |
+| `ORT_INTRA_OP_THREADS` | `1` | worker | фаза 5–6 |
+| `JWT_SECRET` | — (секрет) | api | v1 |
+| `XC_API_KEY` | — (секрет, лише `ml/`) | офлайн-скрипти | P1-T1 |
+
+Нова змінна додається разом із полем у `Settings` і рядком у `.env.example`, інакше тест упаде. Пароль Postgres контейнер застосовує лише під час **створення** тому `pgdata`, тож пізніша зміна в `.env` сама собою не діє: потрібен `ALTER USER` або новий том.
 
 ## Ресурси worker-а
 

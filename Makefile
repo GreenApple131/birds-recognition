@@ -4,7 +4,8 @@
 	build up up-ml up-obs down ps logs
 
 UV := uv run
-COMPOSE := docker compose -f infra/compose/compose.yml
+# --env-file: .env sits in the repo root, while compose would look for it next to compose.yml.
+COMPOSE := docker compose --env-file .env -f infra/compose/compose.yml
 # `down`/`ps` must see services of every profile, or `make down` would leave mlflow/grafana running.
 COMPOSE_ALL := $(COMPOSE) --profile ml --profile obs
 # DoD of P0-T3: every service healthy within 2 minutes (one-shot jobs: exited with 0).
@@ -39,23 +40,29 @@ test-integration: ## Run integration tests against the running stack (make up fi
 pre-commit: ## Run all pre-commit hooks on all tracked files
 	$(UV) pre-commit run --all-files
 
-build: ## Build the api/worker images
+build: .env ## Build the api/worker images
 	$(COMPOSE) build
 
-up: ## Start the stack and wait until every service is healthy
+up: .env ## Start the stack and wait until every service is healthy
 	$(COMPOSE) $(UP)
 
-up-ml: ## Same as up + MLflow (http://localhost:5001)
+up-ml: .env ## Same as up + MLflow (http://localhost:5001)
 	$(COMPOSE) --profile ml $(UP)
 
-up-obs: ## Same as up + Prometheus (:9090) and Grafana (:3000)
+up-obs: .env ## Same as up + Prometheus (:9090) and Grafana (:3000)
 	$(COMPOSE) --profile obs $(UP)
 
-down: ## Stop and remove containers of all profiles (data volumes are kept)
+down: .env ## Stop and remove containers of all profiles (data volumes are kept)
 	$(COMPOSE_ALL) down
 
-ps: ## Show service status and health
+ps: .env ## Show service status and health
 	$(COMPOSE_ALL) ps --all
 
-logs: ## Follow logs: all services, or one with S=worker
+logs: .env ## Follow logs: all services, or one with S=worker
 	$(COMPOSE_ALL) logs --follow --tail=100 $(S)
+
+# Not created automatically: copying the template is a conscious step (it holds secrets).
+.env:
+	@echo "No .env in the repository root. Create it from the template:" >&2
+	@echo "    cp .env.example .env" >&2
+	@exit 1

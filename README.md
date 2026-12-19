@@ -27,6 +27,7 @@ uv python install 3.13
 make install             # uv sync + git-хуки pre-commit
 make lint && make test   # лінтери, типи, юніт-тести
 
+cp .env.example .env     # локальна конфігурація (dev-значення; .env не комітиться)
 make up                  # api, worker, beat, postgres, redis, s3 (RustFS); чекає, доки все healthy
 curl localhost:8000/health
 make test-integration    # тести проти запущеного стеку
