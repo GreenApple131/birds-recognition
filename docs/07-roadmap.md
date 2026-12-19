@@ -14,7 +14,7 @@
 | **3. Baseline CNN** | Т4–Т5 | Dataset, `BirdCNN`, цикл навчання, MLflow, модуль оцінки | Перша таблиця метрик, confusion matrix, MLflow run | MVP |
 | **4. Покращення** | Т6–Т7 | Аугментації, ablations, transfer learning, Perch-референс, multi-label vs multi-class, аналіз помилок | Порівняльна таблиця експериментів, ноутбук помилок | MVP (частково) |
 | **5. Пакування моделі** | Т8 | ONNX, паритет, агрегація, латентність, model card, реєстр | `model.onnx` + звіт паритету/латентності | MVP |
-| **6. Бекенд** | Т8–Т10 | FastAPI + Celery + Postgres + MinIO, повний async-флоу, SSE | e2e-тест: upload → результат через API | MVP |
+| **6. Бекенд** | Т8–Т10 | FastAPI + Celery + Postgres + RustFS, повний async-флоу, SSE | e2e-тест: upload → результат через API | MVP |
 | **7. Фронтенд + v1** | Т10–Т11 | Сторінки upload/статус/результат, wavesurfer, види, мікрофон, акаунти, історія, фідбек | Демо-відео | MVP (мін. UI) + v1 |
 | **8. Якість і ops** | Т12–Т13 | Тести, навантаження, метрики/дашборд, логи, деплой на AWS, бекапи | Публічне демо (HTTPS), Grafana-дашборд | v1 |
 | **9. Stretch** | Т14+ | Live WebSocket, фідбек-петля навчання, гео/сезонний пріор, моніторинг дрейфу | Окремі віхи | stretch |
@@ -40,7 +40,7 @@
 
 - **Мета:** скелет, у якому кожна наступна задача одразу тестується і запускається в контейнерах.
 - **Навчальні цілі:** uv workspace і монорепо; multi-stage Dockerfile; compose-профілі; pre-commit.
-- **Артефакт:** `make up` → `api` відповідає на `/health`, `worker` пише heartbeat у лог, Postgres/Redis/MinIO живі; CI зелений.
+- **Артефакт:** `make up` → `api` відповідає на `/health`, `worker` пише heartbeat у лог, Postgres/Redis/RustFS живі; CI зелений.
 - **Критерій виходу:** клон на чистій машині + `cp .env.example .env && make up` працює без ручних кроків.
 
 ### Фаза 1. Дані та EDA
@@ -75,7 +75,7 @@
 
 - **Мета:** модель як незалежний від навчального коду артефакт.
 - **Навчальні цілі:** ONNX-граф, динамічні осі; паритет; квантизація; model card; training/serving skew.
-- **Артефакт:** `models/{version}/` (onnx, config, card, metrics) у MinIO; звіт паритету і латентності (PyTorch vs ORT fp32 vs int8).
+- **Артефакт:** `models/{version}/` (onnx, config, card, metrics) у RustFS; звіт паритету і латентності (PyTorch vs ORT fp32 vs int8).
 - **Критерій виходу:** паритет ≤ 1e-4; модель зареєстрована в MLflow і `model_versions`; агрегатор `postprocess` покритий тестами.
 
 ### Фаза 6. Бекенд

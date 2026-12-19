@@ -6,7 +6,7 @@
 
 **BirdSound ID** — вебзастосунок для розпізнавання птахів за аудіо (аналог Merlin Sound ID), побудований з нуля: мел-спектрограми → власна CNN → transfer learning → ONNX → FastAPI + Celery сервіс. 15 видів України + `noise`. Навчальний і портфоліо-проєкт.
 
-Повна документація — `docs/` (бачення, архітектура, ML-дизайн, API, БД, роадмапа, **69 задач у [docs/08-detailed-plan.md](docs/08-detailed-plan.md)**, ризики, 10 ADR, відкриті питання). Вихідне ТЗ, з якого створено документацію (`agent-plan-birdsound.md`), у репо не входить — усе суттєве з нього перенесено в `docs/`.
+Повна документація — `docs/` (бачення, архітектура, ML-дизайн, API, БД, роадмапа, **69 задач у [docs/08-detailed-plan.md](docs/08-detailed-plan.md)**, ризики, 11 ADR, відкриті питання). Вихідне ТЗ, з якого створено документацію (`agent-plan-birdsound.md`), у репо не входить — усе суттєве з нього перенесено в `docs/`.
 
 ## Автор і стиль роботи
 
@@ -27,6 +27,10 @@
 | Темп | 20+ год/тиждень, ≈ 13 тижнів до v1-демо |
 | Mermaid | Валідація вручну / рендером на GitHub (без mermaid-cli) |
 | Машина | З P0-T2 — **MacBook Air M2, 16 ГБ** (arm64). P0-T1 зроблено на Windows/WSL2 |
+| Docker на Mac | **Docker Desktop** (P0-T3) |
+| Локальне S3 | **RustFS** замість MinIO, сервіс `s3` ([ADR-0011](docs/adr/0011-local-s3-rustfs.md)) |
+| Postgres | **18.7** (не 19.0) |
+| torch у worker-і | CPU-only, доданий уже в P0-T3 (рішення автора) |
 | Git | Гілка `main`; **окремий коміт на кожну задачу плану** (`P0-T2: ...` у заголовку); **push — лише з явного дозволу автора** |
 
 ## Конвенції коду
@@ -45,9 +49,9 @@
 | Документація | ✅ | 25 файлів у `docs/`, посилання/якорі перевірені скриптом |
 | **P0-T1** Ініціалізація репо і uv workspace | ✅ | Скелет тек з `.gitkeep`, 5 пакетів, `tests/unit/test_workspace.py` (6 тестів зелені на Linux), `.gitignore` перевірено `git check-ignore` |
 | **P0-T2** Лінтери, типи, pre-commit | ✅ | ruff 0.17 + mypy 2.4 + pre-commit 4.7 (dev-група, версії з `uv.lock`); локальні хуки `uv run`; заборона аудіо/ML-артефактів (`language: fail`); `Makefile`: `lint`/`format`/`test`/`hooks`/`pre-commit`. Після клонування — `make install` (ставить git-хуки) |
-| **P0-T3** Docker-образи і compose | ⏭ **наступна** | Залежить від вибору Docker-рантайму на Mac ([Q-26](docs/open-questions.md)) |
-| P0-T4 Конфігурація (pydantic-settings, `.env.example`) | ⏳ | |
-| P0-T5 CI-скелет (GitHub Actions) | ⏳ | Потрібен remote на GitHub |
+| **P0-T3** Docker-образи і compose | ✅ | `infra/docker/Dockerfile` (цілі `api`/`worker`), `infra/compose/compose.yml` (default + профілі `ml`, `obs`); `make up` → усе healthy за ~10 с; `/health` 200; heartbeat beat→Redis→worker кожні 30 с; 16 юніт + 4 інтеграційні тести (`make test-integration`). Креди в compose — dev-дефолти `${VAR:-...}` |
+| P0-T4 Конфігурація (pydantic-settings, `.env.example`) | ⏭ **наступна** | Замінити `os.environ`/дефолти в `celery_app.py`, `migrate.py`, `init_buckets.py`, `tests/integration/test_stack.py` і compose на `Settings` + `.env` |
+| P0-T5 CI-скелет (GitHub Actions) | ⏳ | Remote `origin` є; push — лише з дозволу автора |
 
 Перед кожною задачею: прочитати її в `docs/08-detailed-plan.md`, виконати кроки, **перевірити DoD командою/тестом**, коротко записати відповіді на «навчальний чекпоінт» у [docs/learning-log.md](docs/learning-log.md), закомітити. Нові невирішені питання — у `docs/open-questions.md` з дефолтом, без блокування.
 
@@ -60,15 +64,14 @@ uv python install 3.13
 git clone <repo-url> && cd birds-recognition
 uv sync
 make install             # uv sync + pre-commit install
-make lint && make test   # очікується: 6 passed
+make lint && make test   # очікується: 16 passed
+make up && make test-integration   # Docker Desktop має бути запущений; 4 passed
 ```
 
-Docker-рантайм — **спитати автора**: Docker Desktop, OrbStack або Colima ([Q-26](docs/open-questions.md)).
-
-## Факти, перевірені на P0-T1/P0-T2, і підводні камені
+## Факти, перевірені на P0-T1…P0-T3, і підводні камені
 
 - ML-стек під Python 3.13 (linux x86_64, CPU): torch 2.15.0, **torchaudio 2.11.1 (відстає від torch — режим підтримки)**, torchvision 0.29.2, onnxruntime 1.31.1, onnx 1.23.2, **librosa 1.0.0 (новий мажорний — перевірити дефолти перед паритет-тестом)**, timm 1.0.31 (**на macOS arm64 — ті самі версії, `torch.backends.mps.is_available() == True`, перевірено 2026-11-08**). `torchaudio.transforms.MelSpectrogram(sample_rate=32000, n_fft=2048, hop_length=320, n_mels=128, f_min=150, f_max=14000, mel_scale="slaney", norm="slaney", pad_mode="constant")` на 5 с дає `[1, 128, 501]` — як у ML-дизайні, на обох платформах.
-- torch на Linux ставився з CPU-індексу `https://download.pytorch.org/whl/cpu`; на macOS arm64 колеса з PyPI вже містять MPS — окремий індекс не потрібен. Коли torch з'явиться в залежностях (фаза 2), налаштувати `[tool.uv.sources]`/`[[tool.uv.index]]` з маркерами платформи так, щоб Linux-Docker брав CPU-колеса, а Mac — PyPI.
+- torch (зараз 2.16.0) у залежностях `birdsound-worker`. Кореневий `[tool.uv.sources] torch` з маркером `sys_platform == 'linux'` → індекс `pytorch-cpu` (`explicit = true`): Linux/Docker бере `+cpu`-колеса, Mac — PyPI (з MPS). Не прибирати маркер, бо інакше в образ потрапить CUDA. Коли torch/torchaudio знадобляться в `audio_core`, подумати про extra, щоб torch не потрапив в образ api.
 - **MPS (GPU M2)** можна використовувати для навчання, але детермінізм і паритет-тести — лише на CPU.
 - **arm64 vs amd64:** образи, зібрані на Mac, — arm64; EC2 `t3` — amd64. Продакшн-образи збирає CI (linux/amd64) або `docker buildx --platform linux/amd64`.
 - 16 ГБ RAM: compose-стек + навчання — тримати профілі `ml`/`obs` вимкненими, коли не потрібні.
@@ -77,3 +80,10 @@ Docker-рантайм — **спитати автора**: Docker Desktop, OrbSt
 - **mypy 2.4: `strict = true` у `[[tool.mypy.overrides]]` вмикає strict глобально** — для per-module strict прапорці розписані явно в `pyproject.toml`. Не «спрощувати» назад.
 - ruff 0.17 форматує Python-блоки в Markdown — `*.md` виключено з `ruff format`.
 - У shell автора pyenv виставляє `VIRTUAL_ENV=~/.pyenv/versions/3.13.11`; uv ігнорує його і бере `.venv`, але друкує попередження. Нешкідливо.
+- **Диск Mac майже повний** (~8–18 ГБ вільних, коливається). На P0-T3 збірка заповнила його до 100%, і ВМ Docker Desktop перейшла в read-only (`meta.db: read-only file system`, потім «Docker Desktop is unable to start»). Лікування: перезапуск Docker Desktop, `docker builder prune -af`. Перед важкими збірками перевіряти `df -h /System/Volumes/Data`.
+- **Порти на Mac:** 5432 зайнятий локальним `postgresql@14` (brew services), 5000 — AirPlay Receiver. Тому compose публікує Postgres на **5433**, MLflow на **5001** (`POSTGRES_HOST_PORT`/`MLFLOW_HOST_PORT`).
+- **MinIO більше немає в реєстрах** (Docker Hub, quay.io) → RustFS ([ADR-0011](docs/adr/0011-local-s3-rustfs.md)). RustFS — лише path-style адресація: boto3 з `Config(s3={"addressing_style": "path"})`.
+- **SQLAlchemy 2.1:** `postgresql://` за замовчуванням = psycopg 3, не psycopg2. Завжди писати `postgresql+psycopg://`.
+- **MLflow 3:** без `MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false` і `--workers=1` з'їдає ~2.5 ГБ RAM (huey-консьюмери). У compose вже налаштовано.
+- **Starlette TestClient** вимагає `httpx2` (а не `httpx`, deprecated). Типи boto3 — dev-залежність `types-boto3[s3]`, Celery — `celery-types`.
+- `cpus: 2` у compose не змінює `torch.get_num_threads()` (=8): потоки ORT/torch треба обмежувати явно (фази 5–6).

@@ -6,6 +6,9 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "audio-core",
     "birdsound-db",
+    "boto3>=1.45.5",
+    "fastapi>=0.168.3",
+    "uvicorn[standard]>=0.58.0",
 ]
 
 [tool.uv.sources]

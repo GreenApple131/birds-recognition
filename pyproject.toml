@@ -24,13 +24,24 @@ birdsound-db = { workspace = true }
 birdsound-api = { workspace = true }
 birdsound-worker = { workspace = true }
 birdsound-ml = { workspace = true }
+# Root sources apply to every workspace member. Linux (Docker images, CI) takes CPU-only
+# wheels: the PyPI ones bundle CUDA (~GBs). macOS takes PyPI wheels, which include MPS.
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true  # only packages pinned to it above come from here; everything else from PyPI
 
 [dependency-groups]
 dev = [
+    "celery-types>=0.26.0",
+    "httpx2>=2.18.1",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pytest>=8",
     "ruff>=0.17.4",
+    "types-boto3[s3]>=1.44.23",
 ]
 
 [tool.pytest.ini_options]

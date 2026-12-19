@@ -3,7 +3,11 @@ name = "birdsound-db"
 version = "0.1.0"
 description = "SQLAlchemy models and Alembic migrations shared by api and worker"
 requires-python = ">=3.13,<3.14"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1",
+    "psycopg[binary]>=3.3.10",
+    "sqlalchemy>=2.1.10",
+]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]

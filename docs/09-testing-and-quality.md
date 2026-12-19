@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | Юніт | `audio_core`, `postprocess`, схеми, сервіси api без I/O | pytest, hypothesis | pre-commit (швидкі), CI `unit` | < 2 хв |
 | ML | overfit, паритет ONNX, детермінізм, витік спліту, регресія метрик | pytest + маркер `ml` | CI (мініатюрні версії) + вручну перед реєстрацією моделі | < 5 хв у CI |
-| Інтеграційні | api + worker + Postgres + Redis + MinIO | pytest + docker compose | CI `integration` | < 8 хв |
+| Інтеграційні | api + worker + Postgres + Redis + RustFS | pytest + docker compose | CI `integration` | < 8 хв |
 | E2E | повний флоу через HTTP | pytest + маркер `e2e` | CI `integration`, перед деплоєм | < 3 хв |
 | Навантажувальні | upload + аналіз під навантаженням | locust | вручну, фаза 8 | — |
 | UI | критерії приймання F1–F9 | ручний чекліст + тести рендерингу шаблонів | перед релізом | — |
@@ -70,17 +70,17 @@ Pydantic-схеми (серіалізація прикладів з [05-api-spec
 
 | Сценарій | Перевірка |
 |---|---|
-| Upload валідного файлу | `201`, об'єкт у MinIO, рядок у БД |
+| Upload валідного файлу | `201`, об'єкт у RustFS, рядок у БД |
 | Upload `.txt` як `.mp3` / 51 МБ / 11 хв | `415` / `413` / `422` |
 | Ідемпотентність | повтор з тим самим ключем → той самий `recording_id`, один об'єкт |
 | Повний аналіз | `done`, детекції, PNG, `scores.npz` |
 | Битий файл, що пройшов ffprobe | `failed`, `decode_error`, `attempts=1` |
-| Недоступний MinIO під час аналізу | ретраї → `done` після відновлення |
+| Недоступний RustFS під час аналізу | ретраї → `done` після відновлення |
 | Вбивство worker-а під час `processing` | після рестарту → `done` |
 | Збій enqueue після коміту | reaper → `queued` → `done` |
 | SSE | `processing → done`; перепідключення одразу отримує поточний стан |
-| `/ready` | 503 при зупиненому Postgres/Redis/MinIO |
-| Retention | протермінований запис видаляється з БД і MinIO |
+| `/ready` | 503 при зупиненому Postgres/Redis/RustFS |
+| Retention | протермінований запис видаляється з БД і RustFS |
 
 ## Навантажувальні тести
 

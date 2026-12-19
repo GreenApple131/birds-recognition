@@ -1,0 +1,12 @@
+# Build context = repo root. Allow-list: send only what the images need, so datasets,
+# caches, .venv and .git (gigabytes once ml/data fills up) never go to the Docker daemon.
+*
+!pyproject.toml
+!uv.lock
+!apps/api/
+!apps/worker/
+!packages/
+!ml/pyproject.toml
+
+**/__pycache__/
+**/*.py[cod]

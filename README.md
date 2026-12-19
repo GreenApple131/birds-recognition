@@ -18,15 +18,31 @@ tests/             unit / integration / e2e / load
 docs/              документація, ADR
 ```
 
-## Швидкий старт (WSL / Linux)
+## Швидкий старт
 
-Потрібно: [uv](https://docs.astral.sh/uv/), git; для сервісів — Docker Engine і make.
+Потрібно: [uv](https://docs.astral.sh/uv/), git, make, Docker (на Mac — Docker Desktop; ~8 ГБ вільного диска для образів).
 
 ```bash
 uv python install 3.13
-uv sync
-uv run pytest
+make install             # uv sync + git-хуки pre-commit
+make lint && make test   # лінтери, типи, юніт-тести
+
+make up                  # api, worker, beat, postgres, redis, s3 (RustFS); чекає, доки все healthy
+curl localhost:8000/health
+make test-integration    # тести проти запущеного стеку
+make logs S=worker       # heartbeat кожні 30 с
+make down
 ```
+
+| Сервіс | Адреса на хості |
+|---|---|
+| API | http://localhost:8000 (`/docs` — OpenAPI) |
+| S3 API / консоль RustFS | http://localhost:9000 / http://localhost:9001 |
+| Postgres | `localhost:5433` |
+| MLflow (`make up-ml`) | http://localhost:5001 |
+| Prometheus / Grafana (`make up-obs`) | http://localhost:9090 / http://localhost:3000 |
+
+Деталі — у [docs/10-ops-and-deploy.md](docs/10-ops-and-deploy.md#локальне-середовище-docker-compose).
 
 ## Документація
 

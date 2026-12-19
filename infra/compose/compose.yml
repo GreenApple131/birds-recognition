@@ -1,0 +1,293 @@
+# BirdSound ID local stack. Use the Makefile: `make up` | `make up-ml` | `make up-obs` | `make down`.
+# Services, ports and resources: docs/10-ops-and-deploy.md.
+#
+# Credentials below are DEV-ONLY defaults, overridable from the environment;
+# P0-T4 moves them to .env / .env.example. Host ports bind to 127.0.0.1 only (not the LAN).
+name: birdsound
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-birdsound}:${POSTGRES_PASSWORD:-birdsound}@postgres:5432/${POSTGRES_DB:-birdsound}
+  REDIS_URL: redis://redis:6379/0
+  S3_ENDPOINT: http://s3:9000
+  S3_PUBLIC_ENDPOINT: http://localhost:9000
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-birdsound}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-birdsound-dev-secret}
+  S3_BUCKET_MEDIA: birdsound-media
+  S3_BUCKET_MODELS: birdsound-models
+  S3_BUCKET_MLFLOW: birdsound-mlflow
+
+# Every service that runs an image also gets its build section: compose then builds
+# the image if it is missing instead of trying to pull it from a registry.
+x-api-build: &api-build
+  context: ../..
+  dockerfile: infra/docker/Dockerfile
+  target: api
+  args:
+    APP: api
+
+x-worker-build: &worker-build
+  context: ../..
+  dockerfile: infra/docker/Dockerfile
+  target: worker
+  args:
+    APP: worker
+
+services:
+  # --- Application ---------------------------------------------------------
+  api:
+    image: birdsound-api:${IMAGE_TAG:-dev}
+    build: *api-build
+    init: true  # tini as PID 1: forwards signals, reaps zombie ffprobe processes
+    environment: *app-env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      s3-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(urllib.request.urlopen('http://localhost:8000/health', timeout=3).status != 200)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
+    restart: unless-stopped
+    logging: *logging
+
+  worker:
+    image: birdsound-worker:${IMAGE_TAG:-dev}
+    build: *worker-build
+    init: true
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      s3-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # broker round trip to THIS worker node (celery@<container hostname>)
+      test: ["CMD-SHELL", "celery -A birdsound_worker.celery_app inspect ping --destination celery@$$HOSTNAME --timeout 10 > /dev/null"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+      start_interval: 5s
+    cpus: 2
+    mem_limit: 3g
+    restart: unless-stopped
+    logging: *logging
+
+  beat:
+    image: birdsound-worker:${IMAGE_TAG:-dev}
+    build: *worker-build
+    init: true
+    command: ["celery", "-A", "birdsound_worker.celery_app", "beat", "--loglevel=INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    environment: *app-env
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "birdsound_worker.healthcheck", "beat"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    restart: unless-stopped
+    logging: *logging
+
+  # --- One-shot jobs -------------------------------------------------------
+  migrate:
+    image: birdsound-api:${IMAGE_TAG:-dev}
+    build: *api-build
+    command: ["python", "-m", "birdsound_db.migrate"]
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+
+  s3-init:
+    image: birdsound-api:${IMAGE_TAG:-dev}
+    build: *api-build
+    command: ["python", "/opt/init/init_buckets.py"]
+    environment: *app-env
+    volumes:
+      - ./s3/init_buckets.py:/opt/init/init_buckets.py:ro
+    depends_on:
+      s3:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+
+  # --- Infrastructure ------------------------------------------------------
+  postgres:
+    image: postgres:18.7-trixie
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-birdsound}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-birdsound}
+      POSTGRES_DB: ${POSTGRES_DB:-birdsound}
+    volumes:
+      # Postgres 18+ images keep data in /var/lib/postgresql/<major>/docker: mount the parent,
+      # so a future major upgrade (pg_upgrade --link) sees both versions on one volume.
+      - pgdata:/var/lib/postgresql
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      # 5433 on the host: a local (Homebrew) Postgres usually holds 5432
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+      start_interval: 1s
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:8.12-trixie
+    # Broker only, no persistence: lost queued tasks are re-queued by the reaper (P6).
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+      start_interval: 1s
+    restart: unless-stopped
+    logging: *logging
+
+  # S3-compatible storage for local dev (ADR-0011); AWS S3 in production.
+  s3:
+    image: rustfs/rustfs:1.1.0
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-birdsound}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-birdsound-dev-secret}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+    volumes:
+      - s3data:/data
+    ports:
+      - "127.0.0.1:9000:9000"  # S3 API (presigned URLs for the browser point here)
+      - "127.0.0.1:9001:9001"  # web console
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+      start_interval: 1s
+    restart: unless-stopped
+    logging: *logging
+
+  # --- Profile `ml`: experiment tracking -----------------------------------
+  mlflow:
+    profiles: ["ml"]
+    image: birdsound-mlflow:${IMAGE_TAG:-dev}
+    build:
+      context: ../docker
+      dockerfile: mlflow.Dockerfile
+    command:
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5000
+      - --backend-store-uri=postgresql+psycopg://${POSTGRES_USER:-birdsound}:${POSTGRES_PASSWORD:-birdsound}@postgres:5432/mlflow
+      - --artifacts-destination=s3://birdsound-mlflow/mlflow
+      - --serve-artifacts
+      - --workers=1  # default spawns several processes (~2.5 GB RAM); one is plenty locally
+      # Host-header allow-list (DNS rebinding protection): the browser uses localhost,
+      # other containers use the service name.
+      - --allowed-hosts=localhost:*,127.0.0.1:*,mlflow:*
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: http://s3:9000
+      # Background job runners (huey consumers) serve GenAI features we do not use:
+      # ~8 processes x ~240 MB. Experiment tracking works without them.
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-birdsound}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-birdsound-dev-secret}
+      AWS_DEFAULT_REGION: us-east-1
+    ports:
+      # 5001 on the host: macOS AirPlay Receiver (ControlCenter) holds 5000
+      - "127.0.0.1:${MLFLOW_HOST_PORT:-5001}:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(urllib.request.urlopen('http://localhost:5000/health', timeout=3).status != 200)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
+    restart: unless-stopped
+    logging: *logging
+
+  # --- Profile `obs`: observability ---------------------------------------
+  prometheus:
+    profiles: ["obs"]
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+    restart: unless-stopped
+    logging: *logging
+
+  grafana:
+    profiles: ["obs"]
+    image: grafana/grafana:13.4.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata:
+  s3data:
+  promdata:
+  grafanadata:

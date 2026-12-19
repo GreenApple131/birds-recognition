@@ -6,6 +6,9 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "audio-core",
     "birdsound-db",
+    "celery[redis]>=5.7.0",
+    "numpy>=2.5.5",
+    "torch>=2.16.0",
 ]
 
 [tool.uv.sources]

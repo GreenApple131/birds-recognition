@@ -46,6 +46,7 @@
 | [0008](adr/0008-aws-deploy-target.md) | AWS: EC2 + compose + S3 |
 | [0009](adr/0009-auth-anonymous-mvp.md) | Анонімний MVP, акаунти у v1 |
 | [0010](adr/0010-audio-decoding-ffmpeg.md) | Декодування через ffmpeg |
+| [0011](adr/0011-local-s3-rustfs.md) | Локальне S3 — RustFS замість MinIO |
 
 ### Діаграми
 
@@ -59,7 +60,7 @@
 
 ## Що далі робити руками
 
-1. **Встановити uv, ffmpeg і Docker-рантайм** (на Mac: `brew install uv ffmpeg` + Docker Desktop / OrbStack / Colima, див. [Q-26](open-questions.md)), поставити Python 3.13 через `uv python install 3.13` — без цього фаза 0 не стартує. Інструкція для першого запуску — у кореневому `CLAUDE.md`.
+1. **Встановити uv, ffmpeg і Docker-рантайм** (на Mac: `brew install uv ffmpeg` + Docker Desktop, див. [Q-26](open-questions.md)), поставити Python 3.13 через `uv python install 3.13` — без цього фаза 0 не стартує. Інструкція для першого запуску — у кореневому `CLAUDE.md`.
 2. **Зареєструватися на xeno-canto**, підтвердити email і взяти API-ключ; прочитати документацію API v3 і закрити [Q-01](open-questions.md).
 3. **Створити GitHub-репозиторій** (публічний — для GHCR і портфоліо) і виконати P0-T1 (`git init`, структура, `.gitignore`).
 4. **Пройти чекліст [08-detailed-plan](08-detailed-plan.md) фази 0–1** і завести задачі як GitHub Issues (ID задачі = заголовок issue).

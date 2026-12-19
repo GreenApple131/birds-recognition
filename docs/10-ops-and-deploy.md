@@ -4,21 +4,25 @@
 
 ## Локальне середовище (docker compose)
 
+Файли: `infra/compose/compose.yml`, `infra/docker/Dockerfile` (один файл, цілі `api` і `worker`), `infra/docker/mlflow.Dockerfile`.
+
 | Сервіс | Образ / база | Порт (хост) | Профіль | Примітки |
 |---|---|---|---|---|
-| `api` | власний (`python:3.13-slim` + ffmpeg) | 8000 | default | uvicorn, 2 процеси |
-| `worker` | власний (+ CPU-only torch, onnxruntime) | 9808 (metrics) | default | Celery, `--concurrency=2` |
-| `beat` | той самий образ, що worker | — | default | reaper, `purge_expired` |
-| `migrate` | образ api | — | default | `alembic upgrade head`, one-shot |
-| `postgres` | `postgres:16` | 5432 | default | volume `pgdata` |
-| `redis` | `redis:7` | 6379 | default | AOF вимкнено (черга відновлюється reaper-ом) |
-| `minio` + `minio-init` | `minio/minio` + `minio/mc` | 9000, 9001 | default | init створює бакети з [06-data-model](06-data-model.md#object-storage) |
-| `mlflow` | `ghcr.io/mlflow/mlflow` | 5000 | `ml` | backend — БД `mlflow` у тому ж Postgres, артефакти — MinIO |
-| `prometheus`, `grafana` | офіційні | 9090, 3000 | `obs` | provisioning з `infra/` |
+| `api` | власний, ціль `api` (`python:3.13-slim-trixie` + ffmpeg) | 8000 | default | uvicorn, 2 процеси; healthcheck `/health` |
+| `worker` | власний, ціль `worker` (+ CPU-only torch; onnxruntime — у фазі 5) | 9808 (metrics, фаза 8) | default | Celery, `--concurrency=2`; healthcheck `celery inspect ping` |
+| `beat` | образ worker | — | default | heartbeat кожні 30 с (P0-T3); reaper, `purge_expired` — фаза 6; healthcheck — свіжість liveness-файлу |
+| `migrate` | образ api | — | default | `python -m birdsound_db.migrate` (= `alembic upgrade head`), one-shot |
+| `postgres` | `postgres:18.7-trixie` | **5433** → 5432 | default | volume `pgdata` на `/var/lib/postgresql`; init-скрипт створює БД `mlflow` |
+| `redis` | `redis:8.12-trixie` | 6379 | default | лише брокер: AOF і RDB вимкнено (черга відновлюється reaper-ом) |
+| `s3` + `s3-init` | `rustfs/rustfs:1.1.0` + образ api (boto3) | 9000 (S3 API), 9001 (консоль) | default | [ADR-0011](adr/0011-local-s3-rustfs.md); init створює бакети з [06-data-model](06-data-model.md#object-storage), versioning на `birdsound-models` |
+| `mlflow` | власний на базі `ghcr.io/mlflow/mlflow:v3.18.2` (+ psycopg 3, boto3) | **5001** → 5000 | `ml` | backend — БД `mlflow` у тому ж Postgres, артефакти — RustFS; `--workers=1`, job-runner-и вимкнено (~370 МБ RAM замість ~2.5 ГБ) |
+| `prometheus`, `grafana` | `prom/prometheus:v3.17.0`, `grafana/grafana:13.4.0` | 9090, 3000 | `obs` | provisioning з `infra/` |
 
-Команди: `make up` (default), `make up-ml`, `make up-obs`, `make down`, `make logs S=worker`, `make test`, `make e2e`.
+Хост-порти прив'язані до `127.0.0.1` (не видно в LAN). Postgres і MLflow мають нестандартні хост-порти, бо на Mac 5432 зазвичай зайнятий локальним Postgres, а 5000 — AirPlay Receiver; змінюються через `POSTGRES_HOST_PORT` / `MLFLOW_HOST_PORT`. Усередині docker-мережі сервіси звертаються один до одного за стандартними портами.
 
-Версії образів (`postgres:16`, `redis:7` тощо) пінуються до мінорної версії на старті фази 0 — `TODO: verify` актуальні LTS.
+Команди: `make up` (default), `make up-ml`, `make up-obs`, `make down`, `make ps`, `make logs S=worker`, `make test`, `make test-integration`, `make e2e` (фаза 6). `make up*` чекає (`--wait`), доки всі сервіси стануть `healthy`, а one-shot-и завершаться з кодом 0, максимум 2 хв.
+
+Версії образів пінуються до мінорної версії (перевірено 2026-12-19, [Q-18](open-questions.md)).
 
 ### Ключові змінні оточення
 
@@ -26,7 +30,7 @@
 |---|---|---|
 | `DATABASE_URL` | `postgresql+psycopg://birdsound:***@postgres:5432/birdsound` | api, worker |
 | `REDIS_URL` | `redis://redis:6379/0` | api, worker |
-| `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT` | `http://minio:9000`, `http://localhost:9000` | api, worker |
+| `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT` | `http://s3:9000`, `http://localhost:9000` | api, worker |
 | `S3_BUCKET_MEDIA`, `S3_BUCKET_MODELS` | `birdsound-media`, `birdsound-models` | api, worker |
 | `MODEL_VERSION` | `default` або `effb0-0.2.0` | worker |
 | `MAX_UPLOAD_BYTES`, `MAX_DURATION_S` | `52428800`, `600` | api |

@@ -12,7 +12,7 @@
 | **worker** | Celery | Декодування → вікна → лог-мел → ONNX → агрегація → запис детекцій → PNG спектрограми | [ADR-0001](adr/0001-task-queue-celery.md) |
 | **inference** | ONNX Runtime (CPU), бібліотечний модуль у worker | Завантаження моделі, перевірка конфігу препроцесингу, батчевий інференс | [ADR-0003](adr/0003-onnx-runtime-inference.md), [ADR-0004](adr/0004-inference-in-worker.md) |
 | **db** | PostgreSQL 16 | Користувачі, записи, аналізи, детекції, види, версії моделей, фідбек | [06-data-model](06-data-model.md) |
-| **object storage** | MinIO (локально) / S3 (AWS) | Оригінали аудіо, превʼю, PNG спектрограм, сирі скори вікон, артефакти моделей | [06-data-model](06-data-model.md#object-storage) |
+| **object storage** | RustFS (локально) / S3 (AWS) | Оригінали аудіо, превʼю, PNG спектрограм, сирі скори вікон, артефакти моделей | [06-data-model](06-data-model.md#object-storage) |
 | **ml** (офлайн) | PyTorch, torchaudio, timm, MLflow | Завантаження даних, навчання, оцінка, експорт ONNX, реєстрація моделі | [04-ml-design](04-ml-design.md), [ADR-0007](adr/0007-experiment-tracking-mlflow.md) |
 | **observability** | structlog (JSON-логи), Prometheus, Grafana | Латентність, довжина черги, помилки, розподіл впевненостей | [10-ops-and-deploy](10-ops-and-deploy.md#спостережуваність) |
 
@@ -99,7 +99,7 @@ flowchart TB
         worker["worker<br/>Celery + ONNX Runtime"]
         beat["beat<br/>Celery beat"]
         pg[("postgres")]
-        s3[("minio / S3")]
+        s3[("RustFS / S3")]
     end
 
     subgraph obs["Observability"]
@@ -142,7 +142,7 @@ sequenceDiagram
     actor U as Користувач
     participant W as Браузер
     participant A as api
-    participant S as S3 / MinIO
+    participant S as S3 / RustFS
     participant D as Postgres
     participant R as Redis
     participant K as worker
@@ -283,9 +283,9 @@ flowchart TB
         l_worker["worker"] --- l_redis
         l_api --- l_pg[("postgres")]
         l_worker --- l_pg
-        l_api --- l_minio[("minio :9000")]
-        l_worker --- l_minio
-        l_mlflow["mlflow :5000<br/>профіль ml"] --- l_minio
+        l_api --- l_s3[("s3 (RustFS) :9000")]
+        l_worker --- l_s3
+        l_mlflow["mlflow :5000 (хост :5001)<br/>профіль ml"] --- l_s3
         l_prom["prometheus + grafana<br/>профіль obs"]
     end
 
@@ -310,7 +310,7 @@ flowchart TB
     end
 ```
 
-*Рис. 8. Розгортання.* Локально і на AWS використовується **той самий** compose-файл з різними override-ами; різниця — S3 замість MinIO і Caddy для TLS. Postgres у контейнері на EBS з нічними бекапами в S3 — найдешевший варіант для портфоліо; RDS і ECS/Fargate описані як шлях розвитку в [ADR-0008](adr/0008-aws-deploy-target.md).
+*Рис. 8. Розгортання.* Локально і на AWS використовується **той самий** compose-файл з різними override-ами; різниця — S3 замість RustFS і Caddy для TLS. Postgres у контейнері на EBS з нічними бекапами в S3 — найдешевший варіант для портфоліо; RDS і ECS/Fargate описані як шлях розвитку в [ADR-0008](adr/0008-aws-deploy-target.md).
 
 ---
 

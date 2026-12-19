@@ -50,7 +50,7 @@ flowchart LR
 ### P0-T3 Docker-образи і compose
 - **Мета:** `make up` піднімає весь runtime.
 - **Вхід / залежності:** P0-T1
-- **Кроки:** multi-stage Dockerfile для `api` і `worker` (у worker — `ffmpeg`, CPU-only torch); `compose.yml`: `api`, `worker`, `beat`, `redis`, `postgres`, `minio`, `minio-init` (створення бакетів), `migrate` (one-shot); профілі `ml` (mlflow) і `obs` (prometheus, grafana); healthchecks; `Makefile`: `up`, `down`, `logs`, `test`, `lint`.
+- **Кроки:** multi-stage Dockerfile для `api` і `worker` (у worker — `ffmpeg`, CPU-only torch); `compose.yml`: `api`, `worker`, `beat`, `redis`, `postgres`, `s3`, `s3-init` (створення бакетів; RustFS замість MinIO — [ADR-0011](adr/0011-local-s3-rustfs.md)), `migrate` (one-shot); профілі `ml` (mlflow) і `obs` (prometheus, grafana); healthchecks; `Makefile`: `up`, `down`, `logs`, `test`, `lint`.
 - **Definition of Done:** `make up` → усі сервіси `healthy` протягом 2 хв; `curl localhost:8000/health` → 200; worker пише heartbeat-лог.
 - **Навчальний чекпоінт:** Навіщо multi-stage build? Як `depends_on: condition: service_healthy` відрізняється від простого `depends_on`?
 - **Складність:** M
@@ -348,11 +348,11 @@ flowchart LR
 - **Складність:** M
 
 ### P6-T2 Адаптер об'єктного сховища
-- **Мета:** однаковий код для MinIO і S3.
+- **Мета:** однаковий код для RustFS і S3.
 - **Вхід / залежності:** P0-T3
-- **Кроки:** `put`, `get`, `presign_get`, `delete_prefix`; окремий `S3_PUBLIC_ENDPOINT` для presign (браузер не бачить `minio:9000`).
-- **Definition of Done:** інтеграційний тест проти MinIO; presigned URL відкривається з хоста.
-- **Навчальний чекпоінт:** Чому presigned URL, підписаний для `minio:9000`, не працює, якщо замінити хост на `localhost:9000`?
+- **Кроки:** `put`, `get`, `presign_get`, `delete_prefix`; окремий `S3_PUBLIC_ENDPOINT` для presign (браузер не бачить `s3:9000`).
+- **Definition of Done:** інтеграційний тест проти RustFS; presigned URL відкривається з хоста.
+- **Навчальний чекпоінт:** Чому presigned URL, підписаний для `s3:9000`, не працює, якщо замінити хост на `localhost:9000`?
 - **Складність:** S
 
 ### P6-T3 Ендпоінт завантаження
@@ -375,7 +375,7 @@ flowchart LR
 - **Мета:** `analyze_recording` від аудіо до детекцій.
 - **Вхід / залежності:** P6-T4, P5-T0, P5-T3
 - **Кроки:** завантаження моделі на старті (перевірка `config_hash`, readiness); decode → вікна → лог-мел → ORT батчами → `postprocess`; транзакційний запис детекцій + `done`; `scores.npz`; події прогресу в Redis; `acks_late`, ретраї з backoff тільки для транзієнтних помилок; soft/hard time limits; класифікація помилок.
-- **Definition of Done:** інтеграційні тести: фікстура → `done` з детекціями; битий файл → `failed/decode_error`, `attempts=1`; зупинений MinIO → ретраї, потім `done` після старту MinIO; невідповідний `config_hash` → worker не `ready`.
+- **Definition of Done:** інтеграційні тести: фікстура → `done` з детекціями; битий файл → `failed/decode_error`, `attempts=1`; зупинений RustFS → ретраї, потім `done` після старту RustFS; невідповідний `config_hash` → worker не `ready`.
 - **Навчальний чекпоінт:** Чому `acks_late` вимагає ідемпотентності задачі?
 - **Складність:** L
 
@@ -399,7 +399,7 @@ flowchart LR
 - **Мета:** спостережуваність з першого дня.
 - **Вхід / залежності:** P6-T5
 - **Кроки:** `/health`, `/ready` (Postgres, Redis, S3, дефолтна модель); `prometheus-client` в api і worker (метрики з [10-ops-and-deploy](10-ops-and-deploy.md#спостережуваність)).
-- **Definition of Done:** `/ready` = 503 при зупиненому MinIO; `/metrics` містить усі задокументовані метрики.
+- **Definition of Done:** `/ready` = 503 при зупиненому RustFS; `/metrics` містить усі задокументовані метрики.
 - **Навчальний чекпоінт:** Чим liveness відрізняється від readiness і що станеться, якщо в liveness перевіряти БД?
 - **Складність:** S
 
