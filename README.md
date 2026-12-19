@@ -1,5 +1,7 @@
 # BirdSound ID
 
+[![CI](https://github.com/GreenApple131/birds-recognition/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GreenApple131/birds-recognition/actions/workflows/ci.yml)
+
 Вебзастосунок для розпізнавання птахів за аудіо (за функціоналом схожий на Merlin Sound ID), побудований з нуля: від мел-спектрограм і власної CNN до продакшн-сервісу на FastAPI. Навчальний і портфоліо-проєкт.
 
 > Статус: **фаза 0 — фундамент**. План і архітектура — у [docs/](docs/README.md).

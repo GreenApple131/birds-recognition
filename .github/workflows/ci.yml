@@ -1,0 +1,149 @@
+# CI skeleton (P0-T5): every push to main and every PR is checked by three jobs.
+#
+#   lint ──┐
+#          ├──> build (api + worker images, no push)
+#   unit ──┘
+#
+# lint and unit run in parallel; build waits for both (no point building images of broken code).
+# Integration tests against compose join in P8-T1, image publishing to GHCR in P8.
+# Pipeline and rules: docs/09-testing-and-quality.md#ci-github-actions.
+#
+# Third-party actions are pinned to a commit SHA (a tag can be moved to other code, a SHA cannot);
+# the comment keeps the human-readable version. Update them together.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# The GITHUB_TOKEN can only read the repository: no job here writes anything to GitHub.
+permissions:
+  contents: read
+
+# A new push to the same PR cancels the run that is now outdated; runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.14.0"  # same as the uv image in infra/docker/Dockerfile
+  PYTHON_VERSION: "3.13"
+  FORCE_COLOR: "1"  # colored ruff/pytest/mypy output in the logs
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # no later step pushes: keep the token out of .git/config
+
+      # Installs uv and restores ~/.cache/uv. Cache key = OS + arch + Python + hash of uv.lock
+      # (cache-dependency-glob): a new lock means new packages, so a new cache entry.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      # --locked: fail if uv.lock does not match the pyproject.toml files (someone forgot `uv lock`)
+      - name: Install workspace
+        run: uv sync --locked
+
+      - name: ruff + mypy
+        run: make lint
+
+      - name: Cache pre-commit environments
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      # The rest of the pre-commit hooks: file hygiene, private keys, no audio / ML artifacts.
+      # Local hooks are skippable (`git commit --no-verify`), CI is not.
+      - name: pre-commit hooks
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: ruff-check,ruff-format,mypy  # already checked by `make lint` above
+
+  unit:
+    name: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install workspace
+        run: uv sync --locked
+
+      # Unit tests take their configuration from .env.example: no .env, no services needed.
+      - name: pytest (unit)
+        run: make test
+
+  build:
+    name: build
+    needs: [lint, unit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: "false"  # keep the build summary, skip the artifact upload
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # BuildKit in a container: needed for the GitHub Actions layer cache (type=gha).
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      # Runners are linux/amd64, so these are the images EC2 t3 would run (the Mac builds arm64).
+      # Layer cache: mode=max also stores the builder stage, i.e. the venv with torch; the
+      # dependency layer is rebuilt only when uv.lock or a pyproject.toml changes (Dockerfile).
+      - name: Build api image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          target: api
+          build-args: APP=api
+          tags: birdsound-api:ci
+          push: false
+          load: true  # into the runner's Docker, for the smoke test below
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+      - name: Build worker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          target: worker
+          build-args: APP=worker
+          tags: birdsound-worker:ci
+          push: false
+          load: true
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,scope=worker,mode=max
+
+      # The images start and contain what they should; the full stack is tested in P8-T1.
+      - name: Smoke-test images
+        run: |
+          docker run --rm birdsound-api:ci \
+            python -c "import birdsound_api.main, birdsound_db.migrate; print('api imports ok')"
+          # On x86_64 the PyPI torch wheel pulls CUDA (GBs): the +cpu build proves the
+          # platform marker in pyproject.toml works on amd64 too, not only on the Mac.
+          docker run --rm birdsound-worker:ci python -c "import torch, birdsound_worker.app_factory; \
+            assert torch.__version__.endswith('+cpu'), torch.__version__; print('torch', torch.__version__)"
+          docker run --rm birdsound-worker:ci sh -c 'ffmpeg -version | head -n 1'
+          docker image ls 'birdsound-*'
