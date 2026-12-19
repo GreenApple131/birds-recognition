@@ -1,0 +1,18 @@
+# Dependabot: weekly PR that bumps the SHA-pinned actions in .github/workflows (and their
+# version comments). Python packages are not here yet: Dependabot handles the uv workspace with
+# the explicit pytorch-cpu index poorly; for now they are updated by hand (`uv lock --upgrade`).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Supply-chain safety: skip releases younger than a week (a hijacked release is usually
+    # noticed and yanked within days).
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:  # one PR for all actions instead of one per action
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
