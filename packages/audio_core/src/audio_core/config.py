@@ -10,7 +10,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-_NORMALISATION = {"norm_mean", "norm_std"}
+_NORMALISATION = {"norm_mean", "norm_std", "norm_feature_hash"}
 
 
 class PreprocessingConfig(BaseModel):
@@ -48,9 +48,10 @@ class PreprocessingConfig(BaseModel):
     pcen_time_constant: float = Field(default=0.4, gt=0)
     pcen_eps: float = Field(default=1e-6, gt=0)
 
-    # Statistics of the training split; None until they are computed
+    # Statistics of the training split and the features they belong to; None until computed
     norm_mean: float | None = None
     norm_std: float | None = Field(default=None, gt=0)
+    norm_feature_hash: str | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -62,6 +63,9 @@ class PreprocessingConfig(BaseModel):
             raise ValueError("hop_s must not exceed window_s: audio in the gaps would be skipped")
         if (self.norm_mean is None) != (self.norm_std is None):
             raise ValueError("norm_mean and norm_std must be set together")
+        expected = None if self.norm_mean is None else self.feature_hash
+        if self.norm_feature_hash != expected:
+            raise ValueError("the normalisation statistics were fitted on other features")
         return self
 
     @property
@@ -88,7 +92,8 @@ class PreprocessingConfig(BaseModel):
         return _sha256(self.model_dump(mode="json", exclude=_NORMALISATION))
 
     def with_normalisation(self, *, mean: float, std: float) -> Self:
-        return self.model_validate(self.model_dump() | {"norm_mean": mean, "norm_std": std})
+        statistics = {"norm_mean": mean, "norm_std": std, "norm_feature_hash": self.feature_hash}
+        return self.model_validate(self.model_dump() | statistics)
 
 
 def _sha256(values: dict[str, Any]) -> str:

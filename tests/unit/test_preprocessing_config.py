@@ -11,7 +11,7 @@ def test_hash_survives_a_restart() -> None:
 
     If this fails, a default changed: every cached feature and trained model is now stale.
     """
-    assert PreprocessingConfig().config_hash.startswith("07ab8d23f6bbd26b")
+    assert PreprocessingConfig().config_hash.startswith("40f29faa30c180d3")
 
 
 def test_hash_ignores_key_order_and_number_spelling() -> None:
@@ -58,9 +58,21 @@ def test_model_input_shape() -> None:
         {"hop_s": 0.0},
         {"hop_s": 6.0},  # gaps between windows: birds in them would be missed
         {"norm_mean": -40.0},  # without std
-        {"norm_mean": -40.0, "norm_std": 0.0},
+        {"norm_mean": -40.0, "norm_std": 15.0},  # of which features?
     ],
 )
 def test_impossible_parameters_are_rejected(bad: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         PreprocessingConfig.model_validate(bad)
+
+
+def test_statistics_of_other_features_are_rejected() -> None:
+    """Log-mel statistics on PCEN features give a constant input, and nothing would crash."""
+    fitted = PreprocessingConfig().with_normalisation(mean=-40.0, std=15.0)
+    with pytest.raises(ValidationError, match="fitted on other features"):
+        PreprocessingConfig.model_validate(fitted.model_dump() | {"frontend": "pcen"})
+
+
+def test_zero_std_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        PreprocessingConfig().with_normalisation(mean=-40.0, std=0.0)
