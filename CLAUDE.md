@@ -56,7 +56,16 @@
 | **P0-T4** Конфігурація | ✅ | `packages/common` + `ApiSettings`/`WorkerSettings`; `.env.example` (хостові значення), compose бере `.env` через `--env-file` і `${VAR:?...}`; fail-fast з іменами змінних (`ConfigError`); uvicorn `--factory`, `app_factory.create_celery_app` + `@shared_task`; 34 юніт + 4 інтеграційні тести |
 | **P0-T5** CI-скелет (GitHub Actions) | ✅ | `.github/workflows/ci.yml`: `lint` і `unit` паралельно → `build` (amd64, без push, кеш `type=gha`, smoke torch `+cpu`); actions за SHA + `.github/dependabot.yml` (лише Actions, рішення автора). PR #1 зелений за 5.0 хв (`build` ~4 хв холодним; кеш PR не видно з `main`, наповнюється прогоном на `main`) |
 | **P1-T1** Клієнт метаданих xeno-canto | ✅ | `uv run python -m birdsound_ml.data.fetch_metadata` (`--offline`, `--refresh`, `--species`): 20 видів, 176 запитів за 4.4 хв, 91 656 записів (Європа); сирі сторінки — `ml/data/raw/xc/<code>/<hash>/` (177 МБ), таблиця — `ml/data/interim/candidates.parquet` (8.3 МБ, gitignored); повторний запуск — 0 HTTP |
-| P1-T2 Вибір видів | ⏭ **наступна** | **Вхід:** `ml/data/interim/candidates.parquet` (колонки — `birdsound_ml.data.xc_normalize.COLUMNS`) + `ml/configs/species_candidates.yaml` (15 основних + 5 `reserve`). **Вихід:** `ml/data/species.yaml` (`code`, латинська, UA, EN; комітиться) і звіт `ml/reports/species_selection.md`. Попередня оцінка (зведення `fetch_metadata`): усі 20 видів з великим запасом проходять критерії (≥ 80 A/B, ≥ 20 авторів, ≥ 30 хв), мінімум — 882 записи A/B і 155 авторів. Врахувати: у `corvus_cornix` один автор має ~84 % записів (ліміт ≤ 10 на автора на вид — у P1-T3); 27 % записів — ND-ліцензії (навчати можна, похідні в UI — ні); 133 записи зі `status` ≠ `identified` — відкидати |
+| **P1-T2** Вибір видів | ✅ | `ml/data/species.yaml` (порядок = індекс виходу моделі, **не переставляти**), звіт `ml/reports/species_selection.md` |
+| **P1-T3** Аудіо і маніфест | ✅ | `download_audio` (без прапорців — синхронізація з маніфестом; `--reselect` — новий відбір, стирає спліт): 3000 MP3, 4.3 ГБ, ~38 хв; `ml/data/manifests/recordings.parquet` |
+| **P1-T4** Негативи | ✅ | `fetch_noise`: 1200 ff1010bird + 640 ESC-50, 1.3 ГБ, ~25 хв; `noise.parquet` |
+| **P1-T5** Спліт | ✅ | `split` (`--check`); група — людина (`author_groups`), **заморожено** `TEST_SPLIT_HASH`, без дозволу автора не переробляти |
+| **P1-T6** EDA | ✅ | `make nb NB=01_eda`; прослуховування 5 записів на вид — за автором |
+| **P2-T1…T5, T8** DSP | ✅ | `audio_core`: `io`, `config`, `windows`, `features` (лог-мел, PCEN); torch лише в extra `audio-core[dsp]` (api без torch); `make nb NB=02_dsp_theory`, `ml/reports/gallery.png` |
+| **P2-T6** Відбір вікон | 🔄 | S1 за замовчуванням: 88 % на 15 розмічених записах; **чекає ручної оцінки автора** (`ml/reports/weak_labels.md`) |
+| **P2-T7** Кеш фіч | ✅ | `feature_cache`: 14 339 вікон, 1.84 ГБ, ~5 хв; `open_cache` перевіряє відбиток даних і параметрів |
+| **P3-T1** Dataset | ✅ | `birdsound_ml.training.dataset`: `CachedWindowDataset`, `balanced_sampler` |
+| P3-T2 `BirdCNN` | ⏸ | **СТОП: автор просив поговорити перед CNN.** Теми: Q-28 (гучність вікна, R17), архітектура, push. Не починати без розмови |
 
 **Git-процес:** коміт задачі — у `main` локально; push — лише з дозволу автора. Зміни, які треба перевірити в CI (як P0-T5), — гілка + PR; PR відкриває і мерджить автор (`gh` немає, стан CI — через публічний API).
 
@@ -71,12 +80,15 @@ uv python install 3.13
 git clone <repo-url> && cd birds-recognition
 uv sync
 make install             # uv sync + pre-commit install
-make lint && make test   # очікується: 68 passed
+make lint && make test   # очікується: 250+ passed
 cp .env.example .env     # без нього make up підкаже те саме
 make up && make test-integration   # Docker Desktop має бути запущений; 4 passed
 
 # ML-дані не в git: відтворити локально (потрібен XC_API_KEY у .env — ключ з акаунта xeno-canto автора)
 uv run python -m birdsound_ml.data.fetch_metadata   # ~4.5 хв, 176 запитів; повторно — з кешу, 0 запитів
+uv run python -m birdsound_ml.data.download_audio   # ~38 хв, 4.3 ГБ за маніфестом
+uv run python -m birdsound_ml.data.fetch_noise      # ~25 хв, 1.3 ГБ
+uv run python -m birdsound_ml.data.feature_cache    # ~5 хв, 1.8 ГБ
 ```
 
 ## Факти, перевірені на P0-T1…P1-T1, і підводні камені
@@ -102,3 +114,6 @@ uv run python -m birdsound_ml.data.fetch_metadata   # ~4.5 хв, 176 запит�
 - **`.env` — хостові адреси** (`localhost:5433`, `localhost:9000`), контейнерам compose передає мережеві (`postgres:5432`) через `environment:`. `POSTGRES_PASSWORD` контейнер застосовує лише при створенні тому `pgdata`: зміна в `.env` потребує `ALTER USER` або нового тому.
 - **pydantic-settings:** порожня змінна = відсутня (`env_ignore_empty`); оточення має пріоритет над `.env`, тож у тестах — фікстура `env_example` (чистить оточення, дає шлях до `.env.example`). mypy потребує плагіна `pydantic.mypy` (уже в `pyproject.toml`), інакше `Settings()` — «missing named argument».
 - **ML-дані:** pandas **3.x** (рядки — `str` на pyarrow, copy-on-write). Перший імпорт pandas/pyarrow після `uv sync` компілює байткод (~15 с), далі тести йдуть ~1–2 с. Таблиці-проміжні (`candidates.parquet`) — у `ml/data/interim/` (gitignored, > 500 КБ ліміту хука); у git — лише `ml/data/manifests/`. Шляхи — `birdsound_ml.paths`.
+- **Пам'ять (16 ГБ):** 6 процесів по 1.1 ГБ забили swap і диск. Кеш — 4 процеси; `FeatureExtractor` рахує порціями по 8 вікон. Не запускати важкі задачі паралельно; Docker Desktop зупинений, поки не потрібен.
+- **ffmpeg:** не `-ac 1` (різна гучність float/int), не `-t` для ліміту (вірить міткам часу) — див. `audio_core/io.py` і ADR-0010.
+- **Графіки в git — лише із записів без ND-ліцензії** (репо публічне), автори — `ml/reports/figure_credits.md`.
