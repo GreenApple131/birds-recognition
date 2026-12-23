@@ -4,8 +4,9 @@ import pytest
 import torch
 from torch.nn.functional import binary_cross_entropy_with_logits
 
+from birdsound_ml.training.config import ModelConfig
 from birdsound_ml.training.loss import masked_bce
-from birdsound_ml.training.model import BirdCNN
+from birdsound_ml.training.model import BirdCNN, build_model, head_parameters
 from birdsound_ml.training.overfit import overfit_batch
 
 
@@ -57,3 +58,27 @@ def test_model_can_learn_one_batch_by_heart() -> None:
         torch.ones(32, 15),
     )
     assert overfit_batch(BirdCNN(15), batch, steps=300, target_loss=0.01)[-1] < 0.01
+
+
+# --- Models from timm (without the download of weights) ---
+
+
+@pytest.mark.parametrize("architecture", ["resnet18", "efficientnet_b0"])
+def test_pretrained_architectures_take_spectrograms(architecture: str) -> None:
+    config = ModelConfig.model_validate({"architecture": architecture})
+    model = build_model(config, 15, pretrained=False).eval()
+    assert model(torch.randn(2, 1, 128, 501)).shape == (2, 15)
+    # The head is new, the rest is not: they may get different learning rates
+    assert 0 < sum(p.numel() for p in head_parameters(model)) < 20_000
+
+
+def test_frozen_backbone_changes_only_its_head() -> None:
+    config = ModelConfig(architecture="resnet18", frozen_backbone=True)
+    torch.manual_seed(0)
+    model = build_model(config, 15, pretrained=False)
+    before = {name: value.clone() for name, value in model.state_dict().items()}
+    batch = (torch.randn(4, 1, 64, 64), torch.eye(15)[:4], torch.ones(4, 15))
+    overfit_batch(model, batch, steps=3)
+    changed = {n for n, v in model.state_dict().items() if not torch.equal(v, before[n])}
+    # Not even the running statistics of BatchNorm
+    assert changed == {"model.fc.weight", "model.fc.bias"}

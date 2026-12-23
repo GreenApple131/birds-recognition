@@ -14,6 +14,7 @@ import random
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -23,10 +24,11 @@ from torch.utils.data import DataLoader
 from birdsound_ml.data.feature_cache import FeatureCache
 from birdsound_ml.evaluation.metrics import macro_average_precision
 from birdsound_ml.training.augment import Augmenter
-from birdsound_ml.training.checkpoint import build_model, save_checkpoint
+from birdsound_ml.training.checkpoint import save_checkpoint
 from birdsound_ml.training.config import TrainConfig, save_train_config
 from birdsound_ml.training.dataset import CachedWindowDataset, balanced_sampler
 from birdsound_ml.training.loss import Objective
+from birdsound_ml.training.model import build_model, head_parameters
 from birdsound_ml.training.provenance import provenance
 
 logger = logging.getLogger(__name__)
@@ -98,12 +100,11 @@ def train(
 
     objective = Objective(config.objective)
     model = build_model(config.model, objective.outputs(len(codes))).to(device)
-    optimizer = torch.optim.AdamW(
-        model.parameters(), lr=config.lr, weight_decay=config.weight_decay
-    )
+    groups = _parameter_groups(model, config)
+    optimizer = torch.optim.AdamW(groups, weight_decay=config.weight_decay)
     schedule = torch.optim.lr_scheduler.OneCycleLR(
         optimizer,
-        max_lr=config.lr,
+        max_lr=[group["lr"] for group in groups],
         total_steps=config.epochs * len(train_loader),
         pct_start=config.warmup,
     )
@@ -124,7 +125,7 @@ def train(
             "train_loss": train_loss,
             "val_loss": predictions.loss,
             "val_macro_map": score,
-            "lr": schedule.get_last_lr()[0],
+            "lr": schedule.get_last_lr()[-1],
             "seconds": round(time.monotonic() - epoch_started, 1),
         }
         with (run_dir / "history.jsonl").open("a", encoding="utf-8") as history:
@@ -179,6 +180,18 @@ def predict(
     return Predictions(
         torch.cat(logits).numpy(), torch.cat(targets).numpy(), torch.cat(masks).numpy(), objective
     )
+
+
+def _parameter_groups(model: torch.nn.Module, config: TrainConfig) -> list[dict[str, Any]]:
+    """Pretrained layers may learn slower than the new head, so as not to forget what they know."""
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    if config.backbone_lr is None:
+        return [{"params": trainable, "lr": config.lr}]
+    head = {id(p) for p in head_parameters(model)}
+    return [
+        {"params": [p for p in trainable if id(p) not in head], "lr": config.backbone_lr},
+        {"params": [p for p in trainable if id(p) in head], "lr": config.lr},
+    ]
 
 
 def _train_epoch(

@@ -1,0 +1,5 @@
+# Transfer learning: EfficientNet-B0 pretrained on ImageNet, all layers learn.
+name: effb0
+model:
+  architecture: efficientnet_b0
+backbone_lr: 3.0e-4

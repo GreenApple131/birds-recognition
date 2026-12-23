@@ -1,0 +1,5 @@
+# Only the last layer of ResNet18 learns.
+name: resnet18_frozen
+model:
+  architecture: resnet18
+  frozen_backbone: true

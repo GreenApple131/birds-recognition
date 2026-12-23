@@ -32,7 +32,7 @@ def export_package(
     # The config first: if it is inconsistent, there is nothing to export
     config = ModelConfig(
         version=version,
-        architecture=type(checkpoint.model).__name__,
+        architecture=checkpoint.architecture,
         labels=checkpoint.labels,
         thresholds=thresholds,
         preprocessing=checkpoint.preprocessing,

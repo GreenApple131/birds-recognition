@@ -26,7 +26,9 @@ LABELS = ["parus_major", "pica_pica", "corvus_cornix"]
 @pytest.fixture(scope="module")
 def checkpoint() -> Checkpoint:
     torch.manual_seed(0)
-    return Checkpoint(BirdCNN(3, channels=(4, 8)).eval(), PREPROCESSING, LABELS, Objective())
+    return Checkpoint(
+        BirdCNN(3, channels=(4, 8)).eval(), "birdcnn", PREPROCESSING, LABELS, Objective()
+    )
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +62,7 @@ def test_package_is_two_files(package: Path) -> None:
 
 def test_config_describes_the_model(package: Path) -> None:
     config = load_model_config(package / "config.json")
-    assert (config.version, config.architecture) == ("cnn-0.0.1", "BirdCNN")
+    assert (config.version, config.architecture) == ("cnn-0.0.1", "birdcnn")
     assert config.labels == LABELS
     assert config.preprocessing == PREPROCESSING
     assert config.config_hash == PREPROCESSING.config_hash

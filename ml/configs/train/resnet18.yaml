@@ -1,0 +1,5 @@
+# Transfer learning: ResNet18 pretrained on ImageNet, all layers learn.
+name: resnet18
+model:
+  architecture: resnet18
+backbone_lr: 3.0e-4

@@ -30,6 +30,7 @@ birdsound-ml = { workspace = true }
 # wheels: the PyPI ones bundle CUDA (~GBs). macOS takes PyPI wheels, which include MPS.
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 torchaudio = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
@@ -113,7 +114,7 @@ extra_checks = true
 pretty = true
 
 [[tool.mypy.overrides]]
-module = ["torchaudio.*", "sklearn.*", "onnxruntime.*"]  # ship no type information
+module = ["torchaudio.*", "sklearn.*", "onnxruntime.*", "timm.*"]  # ship no type information
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

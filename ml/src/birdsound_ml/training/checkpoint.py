@@ -12,24 +12,21 @@ import torch
 from audio_core.config import PreprocessingConfig
 from birdsound_ml.training.config import ModelConfig
 from birdsound_ml.training.loss import Objective
-from birdsound_ml.training.model import BirdCNN
+from birdsound_ml.training.model import build_model
 
 
 @dataclass(frozen=True)
 class Checkpoint:
-    model: BirdCNN  # in evaluation mode, on the CPU
+    model: torch.nn.Module  # in evaluation mode, on the CPU
+    architecture: str
     preprocessing: PreprocessingConfig
     labels: list[str]  # position = model output
     objective: Objective
 
 
-def build_model(config: ModelConfig, outputs: int) -> BirdCNN:
-    return BirdCNN(outputs, channels=config.channels, dropout=config.dropout)
-
-
 def save_checkpoint(
     path: Path,
-    model: BirdCNN,
+    model: torch.nn.Module,
     model_config: ModelConfig,
     preprocessing: PreprocessingConfig,
     labels: list[str],
@@ -53,8 +50,9 @@ def load_checkpoint(path: Path) -> Checkpoint:
     content = torch.load(path, map_location="cpu", weights_only=True)
     objective = Objective(content.get("objective", "multilabel"))  # absent in the first runs
     outputs = objective.outputs(len(content["labels"]))
-    model = build_model(ModelConfig.model_validate(content["model"]), outputs)
+    config = ModelConfig.model_validate(content["model"])
+    model = build_model(config, outputs, pretrained=False)  # the weights come from the file
     model.load_state_dict(content["weights"])
     model.eval()
     preprocessing = PreprocessingConfig.model_validate(content["preprocessing"])
-    return Checkpoint(model, preprocessing, content["labels"], objective)
+    return Checkpoint(model, config.architecture, preprocessing, content["labels"], objective)

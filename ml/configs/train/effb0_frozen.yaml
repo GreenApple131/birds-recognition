@@ -1,0 +1,5 @@
+# Are ImageNet features enough as they are? Only the last layer learns.
+name: effb0_frozen
+model:
+  architecture: efficientnet_b0
+  frozen_backbone: true

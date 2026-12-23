@@ -12,8 +12,11 @@ from audio_core.config import PreprocessingConfig
 class ModelConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    channels: tuple[int, ...] = (32, 64, 128, 256)
+    # birdcnn is ours, from scratch. The others come from timm, pretrained on ImageNet photos
+    architecture: Literal["birdcnn", "efficientnet_b0", "resnet18"] = "birdcnn"
+    channels: tuple[int, ...] = (32, 64, 128, 256)  # birdcnn only
     dropout: float = Field(default=0.3, ge=0, lt=1)
+    frozen_backbone: bool = False  # train only the last layer of a pretrained model
 
 
 class AugmentConfig(BaseModel):
@@ -52,6 +55,7 @@ class TrainConfig(BaseModel):
     epochs: int = Field(default=30, gt=0)
     patience: int = Field(default=5, gt=0)  # epochs without a better validation score
     lr: float = Field(default=1e-3, gt=0)  # the peak of the OneCycle schedule
+    backbone_lr: float | None = Field(default=None, gt=0)  # pretrained layers; None: lr
     weight_decay: float = Field(default=1e-2, ge=0)
     warmup: float = Field(default=0.1, gt=0, lt=1)  # share of all steps
 
