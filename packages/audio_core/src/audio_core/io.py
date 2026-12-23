@@ -94,7 +94,9 @@ def decode(
     # A bare `-ac 1` averages the channels of integer sources but sums them with a gain of
     # 0.707 for float ones (MP3, AAC): the same stereo recording would be 3 dB louder as MP3
     # than as WAV. rematrix_maxval=1 makes it the average for both.
-    to_mono = f"aresample={sample_rate}:ochl=mono:rematrix_maxval=1.0"
+    # Small frames first: a FLAC of 8 KB may declare a rate of 20 Hz and hold frames of half an
+    # hour, and resampling one such frame takes gigabytes before any output limit applies.
+    to_mono = f"asetnsamples=n=256:p=0,aresample={sample_rate}:ochl=mono:rematrix_maxval=1.0"
     command += ["-map", "0:a:0", "-af", to_mono, "-ac", "1", "-ar", str(sample_rate)]
     if max_duration_s is not None:
         # Cap the bytes that ffmpeg writes. `-t` trusts the timestamps in the file, and a

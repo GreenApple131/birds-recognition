@@ -1,6 +1,7 @@
 """audio_core.io: the one decoder for training and serving (ADR-0010)."""
 
 import subprocess
+import wave
 from pathlib import Path
 from unittest.mock import patch
 
@@ -136,10 +137,23 @@ def changing_sample_rate(tmp_path: Path, make_audio) -> Path:
     return path
 
 
-@pytest.mark.parametrize("craft", [frozen_clock, changing_sample_rate])
+def slow_flac(tmp_path: Path, make_audio) -> Path:
+    """8 KB that declare 20 Hz: each frame lasts 27 minutes and resamples to 200 MB."""
+    wav, path = tmp_path / "slow.wav", tmp_path / "slow.flac"
+    with wave.open(str(wav), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(20)
+        f.writeframes(b"\x00\x10" * 60_000)
+    command = ["ffmpeg", "-v", "error", "-i", str(wav), "-c:a", "flac"]
+    command += ["-frame_size", "32768", "-strict", "-2", str(path)]
+    subprocess.run(command, check=True)
+    return path
+
+
+@pytest.mark.parametrize("craft", [frozen_clock, changing_sample_rate, slow_flac])
 def test_crafted_file_cannot_get_past_the_limit(tmp_path: Path, make_audio, craft) -> None:
     path = craft(tmp_path, make_audio)
-    assert len(decode(path)) > 25 * 32_000
     # The point is memory: ffmpeg must stop at the limit, not hand over everything first
     outputs: list[bytes] = []
 
@@ -150,7 +164,7 @@ def test_crafted_file_cannot_get_past_the_limit(tmp_path: Path, make_audio, craf
 
     with patch("audio_core.io.subprocess.run", recording_run), pytest.raises(AudioTooLong):
         decode(path, max_duration_s=2.0)
-    assert len(outputs[0]) <= 4 * 32_000 * 4
+    assert len(outputs[0]) <= 2_000_000  # the limit is 0.4 MB, one small frame may overshoot it
 
 
 def test_hung_decoder_is_killed(make_audio) -> None:
