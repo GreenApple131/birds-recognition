@@ -1,0 +1,52 @@
+# Автори записів на графіках
+
+Спектрограми побудовано із записів xeno-canto (зміна: обрізано до 5 с, перетворено на зображення). Кожне зображення поширюється на умовах ліцензії свого запису.
+
+- Andrzej Gusztyn, XC1064306, https://xeno-canto.org/1064306, CC BY-NC-SA 4.0
+- Anthony McGeehan, XC1165430, https://xeno-canto.org/1165430, CC BY-NC-SA 4.0
+- Anthony McGeehan, XC477381, https://xeno-canto.org/477381, CC BY-NC-SA 4.0
+- Antony Schubert, XC141331, https://xeno-canto.org/141331, CC BY-NC-SA 3.0
+- Carlos W., XC307855, https://xeno-canto.org/307855, CC BY-NC-SA 4.0
+- Cureau Hervé, XC1086064, https://xeno-canto.org/1086064, CC BY-NC-SA 4.0
+- Dimitri, XC1001111, https://xeno-canto.org/1001111, CC BY-NC-SA 4.0
+- Eero Pätsi, XC477588, https://xeno-canto.org/477588, CC BY-NC-SA 4.0
+- Erik Roels, XC142632, https://xeno-canto.org/142632, CC BY-NC-SA 3.0
+- Erik Roels, XC142737, https://xeno-canto.org/142737, CC BY-NC-SA 3.0
+- Gunnar Dolk, XC1017832, https://xeno-canto.org/1017832, CC BY-NC-SA 4.0
+- Herman van der Meer, XC114269, https://xeno-canto.org/114269, CC BY-NC-SA 3.0
+- Ilkka Heiskanen, XC214064, https://xeno-canto.org/214064, CC BY-NC-SA 4.0
+- Izabela Dluzyk, XC310150, https://xeno-canto.org/310150, CC BY-NC-SA 4.0
+- Jan Vanwynsberghe, XC1001826, https://xeno-canto.org/1001826, CC BY-NC-SA 4.0
+- Jarek Matusiak, XC130201, https://xeno-canto.org/130201, CC BY-NC-SA 3.0
+- Jarek Matusiak, XC212494, https://xeno-canto.org/212494, CC BY-NC-SA 4.0
+- Jerome Fischer, XC240702, https://xeno-canto.org/240702, CC BY-NC-SA 4.0
+- Jerome Fischer, XC319858, https://xeno-canto.org/319858, CC BY-NC-SA 4.0
+- Jerome Fischer, XC411478, https://xeno-canto.org/411478, CC BY-NC-SA 4.0
+- Jimmy Träskelin, XC215042, https://xeno-canto.org/215042, CC BY-NC-SA 4.0
+- Juha Saari, XC1043516, https://xeno-canto.org/1043516, CC BY-NC-SA 4.0
+- Karl-Birger Strann, XC444029, https://xeno-canto.org/444029, CC BY-NC-SA 4.0
+- Lars Buckx, XC175859, https://xeno-canto.org/175859, CC BY-NC-SA 4.0
+- Lars Lachmann, XC331371, https://xeno-canto.org/331371, CC BY-NC-SA 4.0
+- Lionel FREDERIC, XC1011676, https://xeno-canto.org/1011676, CC BY-NC-SA 4.0
+- Manuel Grosselet, XC337423, https://xeno-canto.org/337423, CC BY-NC-SA 4.0
+- Mathias Ritschard, XC129459, https://xeno-canto.org/129459, CC BY-NC-SA 3.0
+- Matthias Feuersenger, XC133308, https://xeno-canto.org/133308, CC BY-NC-SA 3.0
+- Olivier SWIFT, XC1138664, https://xeno-canto.org/1138664, CC BY-NC-SA 4.0
+- PE Svahn, XC212563, https://xeno-canto.org/212563, CC BY-NC-SA 4.0
+- Patrik Åberg, XC110357, https://xeno-canto.org/110357, CC BY-NC-SA 3.0
+- Patrik Åberg, XC197165, https://xeno-canto.org/197165, CC BY-NC-SA 4.0
+- Patrik Åberg, XC27154, https://xeno-canto.org/27154, CC BY-NC-SA 3.0
+- Paul Driver, XC1023759, https://xeno-canto.org/1023759, CC BY-NC-SA 4.0
+- Roberto Lerco, XC175494, https://xeno-canto.org/175494, CC BY-NC-SA 4.0
+- Romuald Mikusek, XC1015687, https://xeno-canto.org/1015687, CC BY-NC-SA 4.0
+- Samir Hellal, XC1001968, https://xeno-canto.org/1001968, CC BY-NC-SA 4.0
+- Thierry THOMAS, XC1048070, https://xeno-canto.org/1048070, CC BY-NC-SA 4.0
+- Thierry THOMAS, XC1195725, https://xeno-canto.org/1195725, CC BY-NC-SA 4.0
+- Tjomme Fernhout, XC1047466, https://xeno-canto.org/1047466, CC BY-NC-SA 4.0
+- Veljo Runnel, XC211207, https://xeno-canto.org/211207, CC BY-NC-SA 4.0
+- Yoann Blanchon, XC509499, https://xeno-canto.org/509499, CC BY-NC-SA 4.0
+- bert de bruin, XC1004598, https://xeno-canto.org/1004598, CC BY-NC-SA 4.0
+- bert de bruin, XC1005043, https://xeno-canto.org/1005043, CC BY-NC-SA 4.0
+- bert de bruin, XC1089881, https://xeno-canto.org/1089881, CC BY-NC-SA 4.0
+- bert de bruin, XC1133153, https://xeno-canto.org/1133153, CC BY-NC-SA 4.0
+- etienne.roland@gmail.com, XC1043442, https://xeno-canto.org/1043442, CC BY-NC-SA 4.0
