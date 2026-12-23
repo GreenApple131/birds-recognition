@@ -26,7 +26,7 @@ from birdsound_ml.training.augment import Augmenter
 from birdsound_ml.training.checkpoint import build_model, save_checkpoint
 from birdsound_ml.training.config import TrainConfig, save_train_config
 from birdsound_ml.training.dataset import CachedWindowDataset, balanced_sampler
-from birdsound_ml.training.loss import masked_bce
+from birdsound_ml.training.loss import Objective
 from birdsound_ml.training.provenance import provenance
 
 logger = logging.getLogger(__name__)
@@ -47,11 +47,19 @@ class Predictions:
     logits: npt.NDArray[np.float32]
     targets: npt.NDArray[np.float32]
     masks: npt.NDArray[np.float32]
+    objective: Objective
 
     @property
     def probabilities(self) -> npt.NDArray[np.float32]:
-        result: npt.NDArray[np.float32] = torch.from_numpy(self.logits).sigmoid().numpy()
+        result: npt.NDArray[np.float32] = self.objective.probabilities(
+            torch.from_numpy(self.logits)
+        ).numpy()
         return result
+
+    @property
+    def loss(self) -> float:
+        parts = (torch.from_numpy(a) for a in (self.logits, self.targets, self.masks))
+        return self.objective.loss(*parts).item()
 
 
 def train(
@@ -88,7 +96,8 @@ def train(
     noise = train_set.noise_bank().to(device) if config.augment.noise_probability > 0 else None
     augment = Augmenter(config.augment, cache.config, seed=config.seed, noise=noise)
 
-    model = build_model(config.model, len(codes)).to(device)
+    objective = Objective(config.objective)
+    model = build_model(config.model, objective.outputs(len(codes))).to(device)
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=config.lr, weight_decay=config.weight_decay
     )
@@ -103,15 +112,17 @@ def train(
     best = TrainResult(best_epoch=0, best_score=-math.inf)
     for epoch in range(1, config.epochs + 1):
         epoch_started = time.monotonic()
-        train_loss = _train_epoch(model, train_loader, augment, optimizer, schedule, device)
-        predictions = predict(model, val_loader, device)
+        train_loss = _train_epoch(
+            model, train_loader, augment, objective, optimizer, schedule, device
+        )
+        predictions = predict(model, val_loader, objective, device)
         score = macro_average_precision(
             predictions.probabilities, predictions.targets, predictions.masks
         )
         record = {
             "epoch": epoch,
             "train_loss": train_loss,
-            "val_loss": _loss(predictions),
+            "val_loss": predictions.loss,
             "val_macro_map": score,
             "lr": schedule.get_last_lr()[0],
             "seconds": round(time.monotonic() - epoch_started, 1),
@@ -124,7 +135,9 @@ def train(
         )
         if score > best.best_score:
             best = TrainResult(epoch, score)
-            save_checkpoint(run_dir / "best.pt", model, config.model, cache.config, codes)
+            save_checkpoint(
+                run_dir / "best.pt", model, config.model, cache.config, codes, objective
+            )
         elif epoch - best.best_epoch >= config.patience:
             logger.info("no better epoch in the last %d: stopping", config.patience)
             break
@@ -154,7 +167,9 @@ def batches(dataset: CachedWindowDataset, batch_size: int) -> Batches:
 
 
 @torch.inference_mode()
-def predict(model: torch.nn.Module, loader: Batches, device: str) -> Predictions:
+def predict(
+    model: torch.nn.Module, loader: Batches, objective: Objective, device: str
+) -> Predictions:
     model.eval()
     logits, targets, masks = [], [], []
     for features, target, mask in loader:
@@ -162,7 +177,7 @@ def predict(model: torch.nn.Module, loader: Batches, device: str) -> Predictions
         targets.append(target)
         masks.append(mask)
     return Predictions(
-        torch.cat(logits).numpy(), torch.cat(targets).numpy(), torch.cat(masks).numpy()
+        torch.cat(logits).numpy(), torch.cat(targets).numpy(), torch.cat(masks).numpy(), objective
     )
 
 
@@ -170,6 +185,7 @@ def _train_epoch(
     model: torch.nn.Module,
     loader: Batches,
     augment: Augmenter,
+    objective: Objective,
     optimizer: torch.optim.Optimizer,
     schedule: torch.optim.lr_scheduler.LRScheduler,
     device: str,
@@ -179,7 +195,7 @@ def _train_epoch(
     for batch in loader:
         features, target, mask = augment(*(part.to(device) for part in batch))
         optimizer.zero_grad()
-        loss = masked_bce(model(features), target, mask)
+        loss = objective.loss(model(features), target, mask)
         loss.backward()
         optimizer.step()
         schedule.step()
@@ -188,13 +204,6 @@ def _train_epoch(
     if not math.isfinite(mean):
         raise FloatingPointError("the training loss is not finite: lower the learning rate")
     return mean
-
-
-def _loss(predictions: Predictions) -> float:
-    logits, targets, masks = (
-        torch.from_numpy(a) for a in (predictions.logits, predictions.targets, predictions.masks)
-    )
-    return masked_bce(logits, targets, masks).item()
 
 
 def _write_json(path: Path, content: dict[str, object]) -> None:

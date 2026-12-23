@@ -1,0 +1,4 @@
+# Without peak subtraction: does the model really use loudness (Q-28, risk R17)?
+name: loudness_kept
+preprocessing:
+  subtract_peak: false

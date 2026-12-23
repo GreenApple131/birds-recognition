@@ -20,6 +20,7 @@ from audio_core.io import decode
 from audio_core.postprocess import PostprocessConfig, recording_scores, silence
 from audio_core.windows import make_windows
 from birdsound_ml.data.feature_cache import Recording
+from birdsound_ml.training.loss import Objective
 
 BATCH = 64
 
@@ -61,6 +62,7 @@ class _RecordingWindows(Dataset[_Item]):
 @torch.inference_mode()
 def predict_recordings(
     model: torch.nn.Module,
+    objective: Objective,
     recordings: list[Recording],
     config: PreprocessingConfig,
     codes: Sequence[str],
@@ -75,7 +77,7 @@ def predict_recordings(
     starts: list[Array] = []
     for features, peaks, start in loader:
         logits = [model(part.to(device)).cpu() for part in torch.split(features, BATCH)]
-        probabilities = torch.cat(logits).sigmoid().numpy()
+        probabilities = objective.probabilities(torch.cat(logits)).numpy()
         if config.frontend == "logmel":  # PCEN has no level to tell silence by
             probabilities = silence(probabilities, peaks.numpy(), postprocess)
         per_recording.append(probabilities)

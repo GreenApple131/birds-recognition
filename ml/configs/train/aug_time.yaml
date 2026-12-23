@@ -1,0 +1,4 @@
+# Hypothesis: hiding 2 pieces of up to 0.4 s stops the model from relying on one moment.
+name: aug_time
+augment:
+  time_masks: 2

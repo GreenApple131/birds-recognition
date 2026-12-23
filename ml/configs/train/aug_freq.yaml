@@ -1,0 +1,4 @@
+# Hypothesis: hiding 2 bands of up to 16 mel bins helps against narrow-band noise.
+name: aug_freq
+augment:
+  freq_masks: 2

@@ -95,9 +95,12 @@ def evaluate(
     for split in splits:
         index = cache.index[cache.index["split"] == split]
         dataset = CachedWindowDataset(cache, checkpoint.labels, split)
-        windows = predict(checkpoint.model.to(device), batches(dataset, 64), device)
+        windows = predict(
+            checkpoint.model.to(device), batches(dataset, 64), checkpoint.objective, device
+        )
         recordings = predict_recordings(
             checkpoint.model,
+            checkpoint.objective,
             [r for r in everything if r.split == split],
             checkpoint.preprocessing,
             checkpoint.labels,

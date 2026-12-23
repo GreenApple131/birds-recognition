@@ -26,6 +26,8 @@ def export_package(
     temperature: float = 1.0,
     postprocess: PostprocessConfig | None = None,
 ) -> ModelConfig:
+    if checkpoint.objective.kind != "multilabel":
+        raise ValueError("the service expects independent outputs, one per species")
     directory.mkdir(parents=True, exist_ok=True)
     # The config first: if it is inconsistent, there is nothing to export
     config = ModelConfig(

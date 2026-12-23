@@ -1,0 +1,4 @@
+# Hypothesis: the position of the song in the window must not matter (+-1 s, cyclic).
+name: aug_shift
+augment:
+  time_shift_s: 1.0

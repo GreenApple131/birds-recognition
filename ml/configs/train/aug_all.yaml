@@ -1,0 +1,8 @@
+# Everything together: do the gains add up?
+name: aug_all
+augment:
+  time_shift_s: 1.0
+  time_masks: 2
+  freq_masks: 2
+  noise_probability: 0.5
+  mixup_alpha: 0.4

@@ -45,6 +45,7 @@ class TrainConfig(BaseModel):
     samples_per_epoch: int | None = Field(default=None, gt=0)  # None: as many as train windows
 
     model: ModelConfig = ModelConfig()
+    objective: Literal["multilabel", "multiclass"] = "multilabel"
     augment: AugmentConfig = AugmentConfig()
 
     batch_size: int = Field(default=64, gt=1)

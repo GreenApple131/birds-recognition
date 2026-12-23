@@ -16,6 +16,7 @@ from audio_core.pipeline import Analyzer
 from audio_core.windows import make_windows
 from birdsound_ml.export.to_onnx import export_package
 from birdsound_ml.training.checkpoint import Checkpoint
+from birdsound_ml.training.loss import Objective
 from birdsound_ml.training.model import BirdCNN
 
 PREPROCESSING = PreprocessingConfig().with_normalisation(mean=-47.0, std=17.0)
@@ -25,7 +26,7 @@ LABELS = ["parus_major", "pica_pica", "corvus_cornix"]
 @pytest.fixture(scope="module")
 def checkpoint() -> Checkpoint:
     torch.manual_seed(0)
-    return Checkpoint(BirdCNN(3, channels=(4, 8)).eval(), PREPROCESSING, LABELS)
+    return Checkpoint(BirdCNN(3, channels=(4, 8)).eval(), PREPROCESSING, LABELS, Objective())
 
 
 @pytest.fixture(scope="module")

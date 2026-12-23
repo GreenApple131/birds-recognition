@@ -1,0 +1,4 @@
+# Hypothesis: adding rain, wind and traffic (SNR 0-20 dB) prepares for phone recordings.
+name: aug_noise
+augment:
+  noise_probability: 0.5

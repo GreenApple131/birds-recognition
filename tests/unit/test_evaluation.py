@@ -23,6 +23,7 @@ from birdsound_ml.evaluation.metrics import (
     pick_thresholds,
     top_k_accuracy,
 )
+from birdsound_ml.training.loss import Objective
 
 ONES = np.ones((4, 2))
 
@@ -141,7 +142,9 @@ def test_recordings_go_through_the_same_steps_as_in_the_service(make_audio) -> N
         Recording("A", paths[0], "", ("low",), ("high",), "val", is_noise=False),
         Recording("B", paths[1], "", (), (), "val", is_noise=True),
     ]
-    result = predict_recordings(Loudest(), recordings, config, ["low", "high"], device="cpu")
+    result = predict_recordings(
+        Loudest(), Objective(), recordings, config, ["low", "high"], device="cpu"
+    )
     assert result.windows["source_id"].tolist() == ["A"] * 4 + ["B"]
     assert result.windows["start_s"].tolist() == [0.0, 2.5, 5.0, 7.5, 0.0]
     assert result.targets.tolist() == [[1, 0], [0, 0]]

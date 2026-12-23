@@ -1,0 +1,4 @@
+# Hypothesis: blending two windows regularises and imitates two birds at once.
+name: aug_mixup
+augment:
+  mixup_alpha: 0.4

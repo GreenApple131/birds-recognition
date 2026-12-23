@@ -17,6 +17,7 @@ from birdsound_ml.paths import CONFIGS_DIR
 from birdsound_ml.training.checkpoint import load_checkpoint
 from birdsound_ml.training.config import TrainConfig, load_train_config, override_preprocessing
 from birdsound_ml.training.loop import train
+from birdsound_ml.training.loss import Objective
 
 CODES = ["low", "high"]
 CONFIG = TrainConfig.model_validate(
@@ -179,3 +180,38 @@ def test_run_directory_records_where_the_model_came_from(
     assert meta["config_hash"] == cache.config.config_hash
     for key in ("git_sha", "git_dirty", "index_hash", "manifests", "test_split_hash", "device"):
         assert key in meta
+
+
+# --- Multi-class variant (P4-T6) ---
+
+
+def test_multiclass_gives_noise_an_output_but_reports_only_species() -> None:
+    objective = Objective("multiclass")
+    assert objective.outputs(15) == 16
+    logits = torch.zeros(2, 4)
+    logits[0, 3] = 10  # certain of noise
+    probabilities = objective.probabilities(logits)
+    assert probabilities.shape == (2, 3)
+    assert probabilities[0].max() < 0.01
+    assert probabilities[1].tolist() == pytest.approx([0.25] * 3)
+
+
+def test_multiclass_loss_is_cross_entropy_without_the_unknown_classes() -> None:
+    logits = torch.tensor([[1.0, 2.0, 0.5, 0.0], [0.0, 1.0, 3.0, 2.0]])
+    target = torch.tensor([[1.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    mask = torch.tensor([[1.0, 0.0, 1.0], [1.0, 1.0, 1.0]])
+    # Window 0: species 1 may sound too, so it is no competitor. Window 1 is noise, class 3
+    first = -torch.log_softmax(torch.tensor([1.0, 0.5, 0.0]), 0)[0]
+    second = -torch.log_softmax(logits[1], 0)[3]
+    loss = Objective("multiclass").loss(logits, target, mask)
+    assert loss.item() == pytest.approx(((first + second) / 2).item())
+
+
+def test_multiclass_model_learns_and_survives_the_checkpoint(
+    cache: FeatureCache, tmp_path: Path
+) -> None:
+    config = CONFIG.model_copy(update={"objective": "multiclass", "epochs": 8})
+    assert train(config, cache, CODES, device="cpu", run_dir=tmp_path / "r").best_score > 0.95
+    restored = load_checkpoint(tmp_path / "r/best.pt")
+    assert restored.objective.outputs(2) == 3
+    assert restored.model(torch.randn(1, 1, 16, 32)).shape == (1, 3)
