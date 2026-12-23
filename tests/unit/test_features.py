@@ -104,6 +104,52 @@ def test_pcen_frontend_scales_magnitudes_as_librosa_recommends() -> None:
     np.testing.assert_allclose(actual, expected, rtol=1e-3)
 
 
+# --- Signals with a known answer ---
+
+
+@pytest.mark.parametrize("freq", [1000, 2000, 4000, 8000])
+def test_tone_peaks_in_the_mel_bin_of_its_frequency(freq: int) -> None:
+    peaks = extract(tone(freq))[0, 0].argmax(axis=0)
+    expected = np.abs(MEL_CENTRES - freq).argmin()
+    assert np.abs(peaks - expected).max() <= 1  # the tone may sit between two filters
+
+
+def test_rising_chirp_draws_a_rising_line() -> None:
+    peaks = extract(chirp(1000, 8000))[0, 0].argmax(axis=0)
+    assert (np.diff(peaks) >= 0).all()
+    assert np.abs(MEL_CENTRES[peaks[2]] - 1000) < 150
+    assert np.abs(MEL_CENTRES[peaks[-3]] - 8000) < 400
+
+
+def test_silence_is_the_constant_floor() -> None:
+    np.testing.assert_allclose(extract(np.zeros(N, dtype=np.float32)), -100.0)  # 10*log10(amin)
+
+
+def test_dynamic_range_is_limited_to_top_db() -> None:
+    signal = tone(1000)
+    signal[N // 2 :] = 0.0
+    features = extract(signal)
+    assert features.max() - features.min() == pytest.approx(80.0, abs=1e-3)
+
+
+def test_ten_times_the_amplitude_is_twenty_decibels() -> None:
+    quiet, loud = extract(noise(0.01)), extract(noise(0.1))
+    np.testing.assert_allclose(loud - quiet, 20.0, atol=1e-3)
+
+
+def test_pcen_suppresses_a_steady_hum_that_logmel_keeps() -> None:
+    """The point of PCEN: a constant hum fades, a short chirp on top of it stands out."""
+    signal = tone(500, 0.3)
+    burst = slice(3 * SR, 3 * SR + SR // 10)
+    signal[burst] += tone(4000, 0.03)[burst]
+    hum, bird = (int(np.abs(MEL_CENTRES - f).argmin()) for f in (500, 4000))
+    logmel = extract(signal)[0, 0]
+    pcen = extract(signal, config=PreprocessingConfig(frontend="pcen"))[0, 0]
+    frames = slice(300, 311)
+    assert logmel[hum, frames].max() > logmel[bird, frames].max()
+    assert pcen[hum, frames].max() < pcen[bird, frames].max()
+
+
 # --- Properties that serving relies on ---
 
 
