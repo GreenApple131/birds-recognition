@@ -113,7 +113,7 @@ extra_checks = true
 pretty = true
 
 [[tool.mypy.overrides]]
-module = ["torchaudio.*", "sklearn.*"]  # ship no type information
+module = ["torchaudio.*", "sklearn.*", "onnxruntime.*"]  # ship no type information
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
