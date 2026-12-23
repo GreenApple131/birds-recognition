@@ -12,6 +12,7 @@ from birdsound_ml.data.fetch_noise import (
     select_esc50,
     select_freefield,
 )
+from birdsound_ml.data.manifest import NOISE_COLUMNS, ManifestError, NoiseRow, validate_manifest
 from birdsound_ml.data.remote_zip import RemoteZip
 
 
@@ -88,3 +89,29 @@ def test_freefield_takes_only_clips_without_birds() -> None:
     assert select_freefield(labels.sample(frac=1), 30)["source_id"].tolist() == list(
         picked["source_id"]
     )
+
+
+@pytest.mark.parametrize("source_id", ["FF103353", "ESC1-79113-A-5"])
+def test_noise_ids_are_accepted(source_id: str) -> None:
+    validate_manifest(noise_frame(source_id), NoiseRow)
+
+
+@pytest.mark.parametrize("source_id", ["", "FF1/../../../x", "/etc/x", "XC1"])
+def test_noise_id_that_is_unsafe_as_a_file_name_is_rejected(source_id: str) -> None:
+    """The feature cache names its files after the id."""
+    with pytest.raises(ManifestError):
+        validate_manifest(noise_frame(source_id), NoiseRow)
+
+
+def noise_frame(source_id: str) -> pd.DataFrame:
+    row = dict.fromkeys(NOISE_COLUMNS, "x") | {
+        "source": "esc50",
+        "source_id": source_id,
+        "url": "https://archive.org/x",
+        "duration_s": 5.0,
+        "size_bytes": 10,
+        "sha256": "0" * 64,
+        "local_path": "data/audio/noise/esc50/a.wav",
+        "split": None,
+    }
+    return pd.DataFrame([row], columns=NOISE_COLUMNS)

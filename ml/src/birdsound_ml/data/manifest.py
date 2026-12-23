@@ -58,7 +58,7 @@ class NoiseRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     source: Literal["ff1010bird", "esc50"]
-    source_id: str = Field(min_length=1)
+    source_id: str = Field(pattern=r"^(FF|ESC)[A-Za-z0-9-]+$")  # becomes a file name
     category: str | None  # ESC-50 class; freefield1010 clips have none
     group: str = Field(min_length=1)  # split group: clips cut from one original stay together
     license_url: str = Field(min_length=1)
