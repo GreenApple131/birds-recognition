@@ -13,3 +13,4 @@ DATA_DIR = ML_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"  # untouched source responses (gitignored)
 INTERIM_DIR = DATA_DIR / "interim"  # derived, reproducible from raw (gitignored)
 MANIFESTS_DIR = DATA_DIR / "manifests"  # dataset versions (committed)
+CACHE_DIR = DATA_DIR / "cache"  # computed features (gitignored)
