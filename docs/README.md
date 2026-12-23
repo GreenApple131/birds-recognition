@@ -9,6 +9,7 @@
 | Якщо ви… | Читайте |
 |---|---|
 | Вперше тут | [01-vision](01-vision.md) → [03-architecture](03-architecture.md) → [07-roadmap](07-roadmap.md) |
+| Хочете знати, що вже зроблено і що далі | [ROADMAP](../ROADMAP.md) — живий файл прогресу |
 | Автор, починаю роботу | [08-detailed-plan](08-detailed-plan.md) (беклог) + [open-questions](open-questions.md) |
 | Цікавить ML | [04-ml-design](04-ml-design.md) — головний навчальний документ |
 | Рев'юер коду / інфри | [05-api-spec](05-api-spec.md), [06-data-model](06-data-model.md), [09-testing-and-quality](09-testing-and-quality.md), [10-ops-and-deploy](10-ops-and-deploy.md), [adr/](adr/) |
