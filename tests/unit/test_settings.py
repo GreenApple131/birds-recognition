@@ -18,7 +18,7 @@ from sqlalchemy import make_url
 from birdsound_api.settings import ApiSettings
 from birdsound_common.settings import ConfigError, PostgresSettings, S3Settings, load_settings
 from birdsound_db.connection import database_url
-from birdsound_ml.settings import XenoCantoSettings
+from birdsound_ml.settings import TrackingSettings, XenoCantoSettings
 from birdsound_worker.settings import WorkerSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -27,7 +27,12 @@ COMPOSE_FILE = REPO_ROOT / "infra" / "compose" / "compose.yml"
 
 # Settings each service loads at startup (the mixins are covered through them):
 # .env.example alone must be a working configuration for them.
-SERVICE_SETTINGS: list[type[BaseSettings]] = [ApiSettings, WorkerSettings, PostgresSettings]
+SERVICE_SETTINGS: list[type[BaseSettings]] = [
+    ApiSettings,
+    WorkerSettings,
+    PostgresSettings,
+    TrackingSettings,
+]
 # Settings with a personal secret (no usable placeholder): listed in .env.example, left empty.
 PERSONAL_SETTINGS: list[type[BaseSettings]] = [XenoCantoSettings]
 ALL_SETTINGS = SERVICE_SETTINGS + PERSONAL_SETTINGS

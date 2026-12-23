@@ -1,0 +1,4 @@
+# A few minutes on the CPU: checks the whole path and its determinism, not the quality.
+name: smoke
+epochs: 1
+samples_per_epoch: 1280

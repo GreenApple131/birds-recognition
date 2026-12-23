@@ -1,0 +1,56 @@
+"""One training run as a YAML file: ml/configs/train/<name>.yaml."""
+
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field
+
+from audio_core.config import PreprocessingConfig
+
+
+class ModelConfig(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    channels: tuple[int, ...] = (32, 64, 128, 256)
+    dropout: float = Field(default=0.3, ge=0, lt=1)
+
+
+class TrainConfig(BaseModel):
+    """Defaults are the baseline (docs/04-ml-design.md). An experiment lists only its changes."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")  # also the name of the run directory
+    seed: int = 42
+    # Data: which feature cache, and changes to ml/configs/preprocessing.yaml
+    strategy: Literal["S0", "S1", "S2", "S3"] = "S1"
+    preprocessing: dict[str, Any] = Field(default_factory=dict)
+    noise_share: float = Field(default=0.2, ge=0, lt=1)
+    samples_per_epoch: int | None = Field(default=None, gt=0)  # None: as many as train windows
+
+    model: ModelConfig = ModelConfig()
+
+    batch_size: int = Field(default=64, gt=1)
+    epochs: int = Field(default=30, gt=0)
+    patience: int = Field(default=5, gt=0)  # epochs without a better validation score
+    lr: float = Field(default=1e-3, gt=0)  # the peak of the OneCycle schedule
+    weight_decay: float = Field(default=1e-2, ge=0)
+    warmup: float = Field(default=0.1, gt=0, lt=1)  # share of all steps
+
+
+def load_train_config(path: Path) -> TrainConfig:
+    return TrainConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+def save_train_config(config: TrainConfig, path: Path) -> None:
+    body = yaml.safe_dump(config.model_dump(mode="json"), sort_keys=False)
+    path.write_text(body, encoding="utf-8")
+
+
+def override_preprocessing(
+    base: PreprocessingConfig, changes: dict[str, Any]
+) -> PreprocessingConfig:
+    """``base`` with ``changes`` and without statistics: ``open_cache`` fits them again."""
+    values = {k: v for k, v in base.model_dump().items() if not k.startswith("norm_")}
+    return PreprocessingConfig.model_validate(values | changes)

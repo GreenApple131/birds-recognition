@@ -1,0 +1,99 @@
+"""Copy a finished run directory to MLflow (ADR-0007).
+
+    uv run python -m birdsound_ml.training.tracking ml/runs/<id> [...]
+
+Training itself only writes files, so it needs no server: a run made offline (Kaggle, a plane,
+Docker switched off) is copied later by the same code. Copying twice does nothing.
+"""
+
+import argparse
+import json
+import logging
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import mlflow
+import yaml
+from mlflow.entities import Metric
+
+from birdsound_common.settings import load_settings
+from birdsound_ml.settings import TrackingSettings
+
+logger = logging.getLogger(__name__)
+
+EXPERIMENT = "birdsound"
+
+
+def is_available(tracking_uri: str) -> bool:
+    """Ask first: the MLflow client retries a dead server for minutes."""
+    try:
+        with urllib.request.urlopen(f"{tracking_uri.rstrip('/')}/health", timeout=3) as response:
+            return bool(response.status == 200)
+    except OSError:
+        return False
+
+
+def log_run(run_dir: Path, tracking_uri: str) -> str:
+    """Upload parameters, metrics per epoch and files. Returns the MLflow run id."""
+    client = mlflow.MlflowClient(tracking_uri)
+    experiment = client.get_experiment_by_name(EXPERIMENT)
+    experiment_id = experiment.experiment_id if experiment else client.create_experiment(EXPERIMENT)
+    known = client.search_runs(
+        [experiment_id], f"tags.run_dir = '{run_dir.name}' and attributes.status = 'FINISHED'"
+    )
+    if known:
+        logger.info("%s is already in MLflow", run_dir.name)
+        return str(known[0].info.run_id)
+
+    config = yaml.safe_load((run_dir / "config.yaml").read_text(encoding="utf-8"))
+    meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+    run_id = str(client.create_run(experiment_id, run_name=run_dir.name).info.run_id)
+    try:
+        client.set_tag(run_id, "run_dir", run_dir.name)
+        results = {k: meta.pop(k) for k in ("best_val_macro_map", "best_epoch") if k in meta}
+        for key, value in _flatten(config | {"meta": meta}).items():
+            client.log_param(run_id, key, value)
+        client.log_batch(run_id, metrics=_history(run_dir))
+        for key, value in results.items():
+            client.log_metric(run_id, key, value)
+        client.log_artifacts(run_id, str(run_dir))
+    except BaseException:
+        client.set_terminated(run_id, "FAILED")
+        raise
+    client.set_terminated(run_id)
+    return run_id
+
+
+def _history(run_dir: Path) -> list[Metric]:
+    metrics = []
+    for line in (run_dir / "history.jsonl").read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        epoch = record.pop("epoch")
+        metrics += [Metric(key, value, 0, epoch) for key, value in record.items()]
+    return metrics
+
+
+def _flatten(values: dict[str, Any], prefix: str = "") -> dict[str, Any]:
+    flat: dict[str, Any] = {}
+    for key, value in values.items():
+        if isinstance(value, dict) and value:
+            flat |= _flatten(value, f"{prefix}{key}.")
+        else:
+            flat[prefix + key] = value
+    return flat
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Copy run directories to MLflow")
+    parser.add_argument("run_dirs", nargs="+", type=Path)
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    uri = str(load_settings(TrackingSettings).mlflow_tracking_uri)
+    for run_dir in args.run_dirs:
+        logger.info("%s -> run %s", run_dir.name, log_run(run_dir, uri))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

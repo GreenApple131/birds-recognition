@@ -66,7 +66,7 @@
 | **P2-T7** Кеш фіч | ✅ | `feature_cache`: 14 339 вікон, 1.84 ГБ, ~5 хв; `open_cache` перевіряє відбиток даних і параметрів |
 | **P3-T1** Dataset | ✅ | `birdsound_ml.training.dataset`: `CachedWindowDataset`, `balanced_sampler` |
 | **P3-T2** `BirdCNN` | ✅ | `training/{model,loss,overfit}.py`; overfit на 64 вікнах: loss < 0.01 за 266 кроків (`python -m birdsound_ml.training.overfit`, ~2 хв на MPS); Q-28 вирішено: `subtract_peak`; пояснення для автора — `docs/12-how-the-model-works.md` (**оновлювати разом із моделлю**) |
-| P3-T3 Цикл навчання, MLflow | ⏭ | Вчити на MPS (рішення автора), детермінізм — на CPU; MLflow потребує Docker Desktop (`make up-ml`) |
+| **P3-T3** Цикл навчання, MLflow | ✅ | `python -m birdsound_ml.training.train ml/configs/train/<name>.yaml` (MPS за замовчуванням, ~1 хв/епоха) → `ml/runs/<id>/` (gitignored) → копія в MLflow. Лише MLflow з залежностями: `docker compose --env-file .env -f infra/compose/compose.yml --profile ml up -d --wait mlflow`. Експеримент = новий YAML, у ньому лише відмінності від baseline |
 
 **Git-процес:** коміт задачі — у `main` локально; push — лише з дозволу автора. Зміни, які треба перевірити в CI (як P0-T5), — гілка + PR; PR відкриває і мерджить автор (`gh` немає, стан CI — через публічний API).
 

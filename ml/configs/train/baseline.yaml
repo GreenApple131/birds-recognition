@@ -1,0 +1,2 @@
+# The first model: every parameter is the default of TrainConfig (docs/04-ml-design.md).
+name: baseline
