@@ -11,7 +11,7 @@ from sklearn.metrics import f1_score, precision_recall_fscore_support
 from audio_core.config import PreprocessingConfig
 from audio_core.features import FeatureExtractor, normalise
 from audio_core.io import decode
-from audio_core.postprocess import recording_scores
+from audio_core.postprocess import PostprocessConfig, smooth
 from audio_core.windows import make_windows
 from birdsound_ml.data.feature_cache import Recording
 from birdsound_ml.evaluation.inference import predict_recordings
@@ -124,11 +124,6 @@ def test_calibration_leaves_out_examples_whose_top_species_is_unknown() -> None:
 # --- Whole recordings ---
 
 
-def test_recording_score_is_its_best_window() -> None:
-    windows = np.array([[0.1, 0.9], [0.4, 0.2], [0.3, 0.3]])
-    assert recording_scores(windows).tolist() == [0.4, 0.9]
-
-
 class Loudest(torch.nn.Module):
     """A stand-in model: its two outputs are statistics of the window."""
 
@@ -156,5 +151,6 @@ def test_recordings_go_through_the_same_steps_as_in_the_service(make_audio) -> N
     features = normalise(FeatureExtractor(config)(windows), config)
     expected = Loudest()(features).sigmoid().numpy()
     np.testing.assert_allclose(result.window_probabilities[:4], expected, rtol=1e-5)
-    np.testing.assert_allclose(result.probabilities[0], expected.max(axis=0), rtol=1e-5)
+    best = smooth(expected, PostprocessConfig().smoothing_windows).max(axis=0)
+    np.testing.assert_allclose(result.probabilities[0], best, rtol=1e-5)
     assert isinstance(result.windows, pd.DataFrame)

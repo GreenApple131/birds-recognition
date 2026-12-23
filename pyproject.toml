@@ -40,6 +40,7 @@ explicit = true  # only packages pinned to it above come from here; everything e
 dev = [
     "celery-types>=0.26.0",
     "httpx2>=2.18.1",
+    "hypothesis>=6.177.3",
     "ipykernel>=7.4.0",
     "librosa>=1.1.0",
     "mypy>=2.4.1",
