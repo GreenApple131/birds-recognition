@@ -1,0 +1,89 @@
+"""Predictions for whole recordings, step by step as in the service.
+
+decode -> all windows -> features -> model -> the best window of every species. Nothing comes
+from the feature cache: it holds only the selected windows, and choosing them needs no label
+but does flatter the model on long recordings with much silence.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+import numpy.typing as npt
+import pandas as pd
+import torch
+from torch.utils.data import DataLoader, Dataset
+
+from audio_core.config import PreprocessingConfig
+from audio_core.features import FeatureExtractor, normalise
+from audio_core.io import decode
+from audio_core.postprocess import recording_scores
+from audio_core.windows import make_windows
+from birdsound_ml.data.feature_cache import Recording
+
+BATCH = 64
+
+type Array = npt.NDArray[np.floating]
+
+
+@dataclass(frozen=True)
+class RecordingPredictions:
+    recordings: list[Recording]
+    probabilities: Array  # [recordings, classes]
+    targets: Array
+    masks: Array
+    windows: pd.DataFrame  # source_id, start_s: one row per window
+    window_probabilities: Array  # [windows, classes]
+
+
+class _RecordingWindows(Dataset[tuple[torch.Tensor, torch.Tensor]]):
+    """All windows of one recording: model input ``[n, 1, mel, time]`` and start times."""
+
+    def __init__(self, recordings: Sequence[Recording], config: PreprocessingConfig) -> None:
+        self._recordings = recordings
+        self._config = config
+
+    def __len__(self) -> int:
+        return len(self._recordings)
+
+    def __getitem__(self, i: int) -> tuple[torch.Tensor, torch.Tensor]:
+        signal = decode(self._recordings[i].path, sample_rate=self._config.sample_rate)
+        windows, starts = make_windows(signal, self._config)
+        features = normalise(FeatureExtractor(self._config)(windows), self._config)
+        return features, torch.from_numpy(starts)
+
+
+@torch.inference_mode()
+def predict_recordings(
+    model: torch.nn.Module,
+    recordings: list[Recording],
+    config: PreprocessingConfig,
+    codes: Sequence[str],
+    *,
+    device: str,
+    workers: int = 0,
+) -> RecordingPredictions:
+    model = model.to(device).eval()
+    loader = DataLoader(_RecordingWindows(recordings, config), batch_size=None, num_workers=workers)
+    per_recording: list[Array] = []
+    starts: list[Array] = []
+    for features, start in loader:
+        logits = [model(part.to(device)).cpu() for part in torch.split(features, BATCH)]
+        per_recording.append(torch.cat(logits).sigmoid().numpy())
+        starts.append(start.numpy())
+    ids = [r.source_id for r in recordings]
+    return RecordingPredictions(
+        recordings=recordings,
+        probabilities=np.stack([recording_scores(p) for p in per_recording]),
+        targets=np.array([[c in r.labels for c in codes] for r in recordings], dtype=np.float32),
+        masks=np.array(
+            [[c not in r.secondary for c in codes] for r in recordings], dtype=np.float32
+        ),
+        windows=pd.DataFrame(
+            {
+                "source_id": np.repeat(ids, [len(s) for s in starts]),
+                "start_s": np.concatenate(starts),
+            }
+        ),
+        window_probabilities=np.concatenate(per_recording),
+    )

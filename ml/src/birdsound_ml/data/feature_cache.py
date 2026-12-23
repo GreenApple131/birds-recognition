@@ -75,7 +75,7 @@ class FeatureCache:
 
 
 @dataclass(frozen=True)
-class _Job:
+class Recording:
     """One recording. Plain values only: jobs are pickled into worker processes."""
 
     source_id: str
@@ -107,7 +107,7 @@ def build_cache(
     shutil.rmtree(building, ignore_errors=True)
     (building / "windows").mkdir(parents=True)
 
-    jobs = _jobs(birds, noise, species)
+    jobs = list_recordings(birds, noise, species)
     work = partial(_process, config=config, strategy=strategy, directory=building)
     rows: list[dict[str, object]] = []
     failed: list[str] = []
@@ -159,13 +159,15 @@ def open_cache(
             f"no feature cache {directory.name}: run python -m birdsound_ml.data.feature_cache"
         )
     meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
-    if meta["fingerprint"] != _fingerprint(_jobs(birds, noise, species), config, strategy):
+    if meta["fingerprint"] != _fingerprint(
+        list_recordings(birds, noise, species), config, strategy
+    ):
         raise CacheMismatchError(f"{directory.name} is stale: data or parameters have changed")
     index = pd.read_parquet(directory / "index.parquet")
     return FeatureCache(directory, index, fit_normalisation(index, config))
 
 
-def _fingerprint(jobs: Sequence[_Job], config: PreprocessingConfig, strategy: str) -> str:
+def _fingerprint(jobs: Sequence[Recording], config: PreprocessingConfig, strategy: str) -> str:
     """SHA-256 of all inputs of a build: files, labels, splits, features and selection."""
     inputs = {
         "recordings": [[j.source_id, j.sha256, j.labels, j.secondary, j.split] for j in jobs],
@@ -203,15 +205,18 @@ def _directory(root: Path, config: PreprocessingConfig, strategy: str) -> Path:
     return root / f"{config.feature_hash[:16]}-{strategy}"
 
 
-def _jobs(birds: pd.DataFrame, noise: pd.DataFrame, species: Sequence[Species]) -> list[_Job]:
+def list_recordings(
+    birds: pd.DataFrame, noise: pd.DataFrame, species: Sequence[Species]
+) -> list[Recording]:
+    """Both manifests as one list, with labels in the codes of the model."""
     return [*_bird_jobs(birds, species), *_noise_jobs(noise)]
 
 
-def _bird_jobs(birds: pd.DataFrame, species: Sequence[Species]) -> Iterator[_Job]:
+def _bird_jobs(birds: pd.DataFrame, species: Sequence[Species]) -> Iterator[Recording]:
     code_of = LOOKALIKES | {s.latin: s.code for s in species}
     for r in _records(birds.sort_values("source_id")):
         secondary = {code_of[name] for name in r["secondary_species"] if name in code_of}
-        yield _Job(
+        yield Recording(
             source_id=r["source_id"],
             path=audio_path(r["local_path"]),
             sha256=r["sha256"],
@@ -222,10 +227,10 @@ def _bird_jobs(birds: pd.DataFrame, species: Sequence[Species]) -> Iterator[_Job
         )
 
 
-def _noise_jobs(noise: pd.DataFrame) -> Iterator[_Job]:
+def _noise_jobs(noise: pd.DataFrame) -> Iterator[Recording]:
     for r in _records(noise.sort_values("source_id")):
         path = audio_path(r["local_path"])
-        yield _Job(r["source_id"], path, r["sha256"], (), (), r["split"], is_noise=True)
+        yield Recording(r["source_id"], path, r["sha256"], (), (), r["split"], is_noise=True)
 
 
 def _records(df: pd.DataFrame) -> Iterator[dict[str, Any]]:
@@ -233,7 +238,9 @@ def _records(df: pd.DataFrame) -> Iterator[dict[str, Any]]:
         yield {str(key): value for key, value in row.items()}
 
 
-def _run(work: Callable[[_Job], _Result], jobs: list[_Job], workers: int) -> Iterator[_Result]:
+def _run(
+    work: Callable[[Recording], _Result], jobs: list[Recording], workers: int
+) -> Iterator[_Result]:
     if workers == 1:
         yield from map(work, jobs)
         return
@@ -242,7 +249,9 @@ def _run(work: Callable[[_Job], _Result], jobs: list[_Job], workers: int) -> Ite
         yield from pool.map(work, jobs, chunksize=8)
 
 
-def _process(job: _Job, *, config: PreprocessingConfig, strategy: str, directory: Path) -> _Result:
+def _process(
+    job: Recording, *, config: PreprocessingConfig, strategy: str, directory: Path
+) -> _Result:
     if sha256_file(job.path) != job.sha256:
         raise ManifestError(f"{job.source_id}: the file differs from the manifest")
     # Any part of a noise clip is noise: take all of it, but no second twice

@@ -11,8 +11,6 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-import torch
-
 from birdsound_common.settings import load_settings
 from birdsound_ml.config import load_preprocessing
 from birdsound_ml.data.feature_cache import open_cache
@@ -21,16 +19,11 @@ from birdsound_ml.data.species import load_species
 from birdsound_ml.paths import RUNS_DIR
 from birdsound_ml.settings import TrackingSettings
 from birdsound_ml.training.config import load_train_config, override_preprocessing
+from birdsound_ml.training.device import default_device
 from birdsound_ml.training.loop import train
 from birdsound_ml.training.tracking import is_available, log_run
 
 logger = logging.getLogger(__name__)
-
-
-def default_device() -> str:
-    if torch.cuda.is_available():
-        return "cuda"
-    return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
 def main(argv: list[str] | None = None) -> int:

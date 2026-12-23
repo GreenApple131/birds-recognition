@@ -70,7 +70,7 @@ def train(
 
     seed_everything(config.seed, device)
     train_set = CachedWindowDataset(cache, codes, "train")
-    val_loader = batches(CachedWindowDataset(cache, codes, "val"), config.batch_size, workers)
+    val_loader = batches(CachedWindowDataset(cache, codes, "val"), config.batch_size)
     draws = torch.Generator().manual_seed(config.seed)
     samples = config.samples_per_epoch or len(train_set)
     sampler = balanced_sampler(train_set, samples, noise_share=config.noise_share, generator=draws)
@@ -142,9 +142,10 @@ def seed_everything(seed: int, device: str) -> None:
     torch.use_deterministic_algorithms(True, warn_only=device != "cpu")
 
 
-def batches(dataset: CachedWindowDataset, batch_size: int, workers: int = 0) -> Batches:
-    """All windows once, in the order of the index."""
-    return DataLoader(dataset, batch_size, num_workers=workers, persistent_workers=workers > 0)
+def batches(dataset: CachedWindowDataset, batch_size: int) -> Batches:
+    """All windows once, in the order of the index. Read by the main process: a second set of
+    workers would hold another 0.6 GB for the whole training."""
+    return DataLoader(dataset, batch_size)
 
 
 @torch.inference_mode()

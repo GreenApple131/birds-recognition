@@ -1,7 +1,7 @@
 # Developer entry points. `make` (no target) lists them.
 .DEFAULT_GOAL := help
 .PHONY: help install hooks lint format test test-integration pre-commit \
-	nb build up up-ml up-obs down ps logs
+	nb report build up up-ml up-obs down ps logs
 
 UV := uv run
 # --env-file: .env sits in the repo root, while compose would look for it next to compose.yml.
@@ -12,6 +12,7 @@ COMPOSE_ALL := $(COMPOSE) --profile ml --profile obs
 UP := up --detach --build --wait --wait-timeout 120
 S ?=
 NB ?=
+RUN ?=
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -43,6 +44,11 @@ test-integration: ## Run integration tests against the running stack (make up fi
 nb: ## Execute a notebook and render it to HTML: make nb NB=01_eda
 	@test -n "$(NB)" || { echo "usage: make nb NB=01_eda" >&2; exit 1; }
 	$(UV) jupyter nbconvert --execute --to html --output-dir ml/reports ml/notebooks/$(NB).ipynb
+
+# Writes ml/reports/<config name>.md. The test split is for summary reports: ARGS=--test
+report: ## Evaluate a training run: make report RUN=ml/runs/baseline-... [ARGS=--test]
+	@test -n "$(RUN)" || { echo "usage: make report RUN=ml/runs/<id>" >&2; exit 1; }
+	$(UV) python -m birdsound_ml.evaluation.report $(RUN) $(ARGS)
 
 pre-commit: ## Run all pre-commit hooks on all tracked files
 	$(UV) pre-commit run --all-files

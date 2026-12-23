@@ -46,7 +46,10 @@ def test_a_run_is_copied_once_with_everything(uri: str, tmp_path: Path) -> None:
     assert [(m.step, m.value) for m in curve] == [(1, 0.1), (2, 0.2)]
     assert {f.path for f in client.list_artifacts(run_id)} >= {"config.yaml", "history.jsonl"}
 
-    assert tracking.log_run(run_dir, uri) == run_id  # copying again changes nothing
+    # The evaluation comes later and joins the same run
+    (run_dir / "metrics.json").write_text(json.dumps({"val": {"recording_macro_f1": 0.7}}))
+    assert tracking.log_run(run_dir, uri) == run_id
+    assert client.get_run(run_id).data.metrics["val.recording_macro_f1"] == 0.7
     client.delete_run(run_id)
 
 

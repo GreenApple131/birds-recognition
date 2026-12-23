@@ -3,7 +3,8 @@
     uv run python -m birdsound_ml.training.tracking ml/runs/<id> [...]
 
 Training itself only writes files, so it needs no server: a run made offline (Kaggle, a plane,
-Docker switched off) is copied later by the same code. Copying twice does nothing.
+Docker switched off) is copied later by the same code. Copying again only refreshes the
+evaluation (``metrics.json``), which appears after the training.
 """
 
 import argparse
@@ -43,8 +44,9 @@ def log_run(run_dir: Path, tracking_uri: str) -> str:
         [experiment_id], f"tags.run_dir = '{run_dir.name}' and attributes.status = 'FINISHED'"
     )
     if known:
-        logger.info("%s is already in MLflow", run_dir.name)
-        return str(known[0].info.run_id)
+        run_id = str(known[0].info.run_id)
+        _log_evaluation(client, run_id, run_dir)
+        return run_id
 
     config = yaml.safe_load((run_dir / "config.yaml").read_text(encoding="utf-8"))
     meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
@@ -58,11 +60,21 @@ def log_run(run_dir: Path, tracking_uri: str) -> str:
         for key, value in results.items():
             client.log_metric(run_id, key, value)
         client.log_artifacts(run_id, str(run_dir))
+        _log_evaluation(client, run_id, run_dir)
     except BaseException:
         client.set_terminated(run_id, "FAILED")
         raise
     client.set_terminated(run_id)
     return run_id
+
+
+def _log_evaluation(client: mlflow.MlflowClient, run_id: str, run_dir: Path) -> None:
+    path = run_dir / "metrics.json"
+    if not path.exists():
+        return
+    client.log_artifact(run_id, str(path))
+    for key, value in _flatten(json.loads(path.read_text(encoding="utf-8"))).items():
+        client.log_metric(run_id, key, value)
 
 
 def _history(run_dir: Path) -> list[Metric]:
