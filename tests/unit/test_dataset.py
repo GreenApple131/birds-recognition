@@ -48,6 +48,14 @@ def test_item_shapes_and_normalisation(cache: FeatureCache) -> None:
         assert dataset[i][0][0, -1, -1].item() == pytest.approx((40 - i) / 20)
 
 
+def test_raw_features_and_the_noise_bank_are_the_stored_decibels(cache: FeatureCache) -> None:
+    dataset = CachedWindowDataset(cache, CODES, "train", raw=True)
+    assert dataset[60][0][0, -1, -1].item() == -60
+    bank = dataset.noise_bank()
+    assert bank.shape == (30, 1, 128, 501)
+    assert bank[:, 0, -1, -1].tolist() == [-float(i) for i in range(90, 120)]
+
+
 def test_target_is_multi_hot_in_model_output_order(cache: FeatureCache) -> None:
     dataset = CachedWindowDataset(cache, CODES, "train")
     assert dataset[0][1].tolist() == [1.0, 0.0, 0.0]

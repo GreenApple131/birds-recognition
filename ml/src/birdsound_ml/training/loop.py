@@ -22,6 +22,7 @@ from torch.utils.data import DataLoader
 
 from birdsound_ml.data.feature_cache import FeatureCache
 from birdsound_ml.evaluation.metrics import macro_average_precision
+from birdsound_ml.training.augment import Augmenter
 from birdsound_ml.training.checkpoint import build_model, save_checkpoint
 from birdsound_ml.training.config import TrainConfig, save_train_config
 from birdsound_ml.training.dataset import CachedWindowDataset, balanced_sampler
@@ -69,7 +70,7 @@ def train(
     _write_json(run_dir / "meta.json", meta)
 
     seed_everything(config.seed, device)
-    train_set = CachedWindowDataset(cache, codes, "train")
+    train_set = CachedWindowDataset(cache, codes, "train", raw=True)
     val_loader = batches(CachedWindowDataset(cache, codes, "val"), config.batch_size)
     draws = torch.Generator().manual_seed(config.seed)
     samples = config.samples_per_epoch or len(train_set)
@@ -82,6 +83,10 @@ def train(
         persistent_workers=workers > 0,
         drop_last=samples >= config.batch_size,  # BatchNorm is noisy on a tiny last batch
     )
+
+    # Background comes from train noise only: from val or test it would leak into training
+    noise = train_set.noise_bank().to(device) if config.augment.noise_probability > 0 else None
+    augment = Augmenter(config.augment, cache.config, seed=config.seed, noise=noise)
 
     model = build_model(config.model, len(codes)).to(device)
     optimizer = torch.optim.AdamW(
@@ -98,7 +103,7 @@ def train(
     best = TrainResult(best_epoch=0, best_score=-math.inf)
     for epoch in range(1, config.epochs + 1):
         epoch_started = time.monotonic()
-        train_loss = _train_epoch(model, train_loader, optimizer, schedule, device)
+        train_loss = _train_epoch(model, train_loader, augment, optimizer, schedule, device)
         predictions = predict(model, val_loader, device)
         score = macro_average_precision(
             predictions.probabilities, predictions.targets, predictions.masks
@@ -164,15 +169,17 @@ def predict(model: torch.nn.Module, loader: Batches, device: str) -> Predictions
 def _train_epoch(
     model: torch.nn.Module,
     loader: Batches,
+    augment: Augmenter,
     optimizer: torch.optim.Optimizer,
     schedule: torch.optim.lr_scheduler.LRScheduler,
     device: str,
 ) -> float:
     model.train()
     losses = []
-    for features, target, mask in loader:
+    for batch in loader:
+        features, target, mask = augment(*(part.to(device) for part in batch))
         optimizer.zero_grad()
-        loss = masked_bce(model(features.to(device)), target.to(device), mask.to(device))
+        loss = masked_bce(model(features), target, mask)
         loss.backward()
         optimizer.step()
         schedule.step()

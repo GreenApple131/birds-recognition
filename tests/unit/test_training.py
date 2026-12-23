@@ -130,6 +130,20 @@ def test_two_runs_with_one_seed_are_identical_and_another_seed_is_not(
     assert history("c", CONFIG.model_copy(update={"seed": 1})) != first
 
 
+def test_model_learns_with_every_augmentation_at_once(cache: FeatureCache, tmp_path: Path) -> None:
+    augment = {
+        "time_shift_s": 0.1,
+        "time_masks": 1,
+        "time_width": 4,
+        "freq_masks": 1,
+        "freq_width": 2,
+        "noise_probability": 0.5,
+        "mixup_alpha": 0.4,
+    }
+    config = TrainConfig.model_validate(CONFIG.model_dump() | {"augment": augment, "epochs": 8})
+    assert train(config, cache, CODES, device="cpu", run_dir=tmp_path / "r").best_score > 0.95
+
+
 def test_training_stops_when_validation_stops_improving(
     cache: FeatureCache, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

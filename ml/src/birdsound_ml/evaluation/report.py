@@ -308,8 +308,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    checkpoint = load_checkpoint(args.run_dir / "best.pt")
     config = load_train_config(args.run_dir / "config.yaml")
+    results = evaluate_run(args.run_dir, test=args.test, device=args.device, workers=args.workers)
+    logger.info("%s", write_report(config.name, args.run_dir, results, load_species()))
+    return 0
+
+
+def evaluate_run(run_dir: Path, *, test: bool, device: str, workers: int) -> list[SplitResult]:
+    """Evaluate the best epoch of a run and write its ``metrics.json``."""
+    checkpoint = load_checkpoint(run_dir / "best.pt")
+    config = load_train_config(run_dir / "config.yaml")
     species = load_species()
     if checkpoint.labels != [s.code for s in species]:
         raise ValueError("the model was trained on another list of species")
@@ -320,16 +328,15 @@ def main(argv: list[str] | None = None) -> int:
         checkpoint.preprocessing,
         config.strategy,
     )
-    splits = ["val", "test"] if args.test else ["val"]
-    results = evaluate(checkpoint, cache, splits, device=args.device, workers=args.workers)
+    splits = ["val", "test"] if test else ["val"]
+    results = evaluate(checkpoint, cache, splits, device=device, workers=workers)
     metrics = {result.split: result.summary() for result in results}
     metrics["thresholds"] = dict(
         zip(checkpoint.labels, results[0].thresholds.tolist(), strict=True)
     )
     text = json.dumps(metrics, indent=2) + "\n"
-    (args.run_dir / "metrics.json").write_text(text, encoding="utf-8")
-    logger.info("%s", write_report(config.name, args.run_dir, results, species))
-    return 0
+    (run_dir / "metrics.json").write_text(text, encoding="utf-8")
+    return results
 
 
 if __name__ == "__main__":

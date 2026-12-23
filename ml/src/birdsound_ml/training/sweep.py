@@ -1,0 +1,110 @@
+"""Run a list of experiments one after another (phase 4).
+
+    uv run python -m birdsound_ml.training.sweep ml/configs/train/a.yaml ml/configs/train/b.yaml
+
+Each experiment is trained, evaluated on the validation split (never on test) and added to
+``ml/reports/experiments.csv``. A config that is already in the table is skipped, so an
+interrupted sweep continues where it stopped.
+"""
+
+import argparse
+import json
+import logging
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+from birdsound_ml.paths import REPORTS_DIR, RUNS_DIR
+from birdsound_ml.training.config import TrainConfig, load_train_config
+
+logger = logging.getLogger(__name__)
+
+TABLE = REPORTS_DIR / "experiments.csv"
+MIN_FREE_BYTES = 3_000_000_000  # swap grows on the same disk
+
+
+def changes(config: TrainConfig) -> str:
+    """What differs from the baseline, e.g. ``augment.time_masks=2``."""
+    mine, base = (
+        _flat(config.model_dump(mode="json")),
+        _flat(TrainConfig(name="baseline").model_dump(mode="json")),
+    )
+    return ", ".join(f"{k}={v}" for k, v in mine.items() if k != "name" and base.get(k) != v)
+
+
+def result_row(run_dir: Path) -> dict[str, object]:
+    """One line of the table from the files of a finished and evaluated run."""
+    config = load_train_config(run_dir / "config.yaml")
+    meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+    metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))["val"]
+    return {
+        "name": config.name,
+        "run": run_dir.name,
+        "changes": changes(config),
+        **{key: round(value, 4) for key, value in metrics.items()},
+        "best_epoch": meta["best_epoch"],
+        "minutes": meta["minutes"],
+        "git_sha": (meta["git_sha"] or "")[:7],
+    }
+
+
+def add_row(row: dict[str, object], table: Path = TABLE) -> None:
+    """Add the run, or replace its earlier evaluation."""
+    old = pd.read_csv(table) if table.exists() else pd.DataFrame(columns=list(row))
+    new = pd.concat([old[old["run"] != row["run"]], pd.DataFrame([row])], ignore_index=True)
+    new.to_csv(table, index=False)
+
+
+def _flat(values: dict[str, object], prefix: str = "") -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in values.items():
+        result |= (
+            _flat(value, f"{prefix}{key}.") if isinstance(value, dict) else {prefix + key: value}
+        )
+    return result
+
+
+def _run(config_path: Path) -> None:
+    """In separate processes: each one returns its memory to the system when it ends."""
+    config = load_train_config(config_path)
+    before = set(RUNS_DIR.glob(f"{config.name}-*"))
+    python = [sys.executable, "-m"]
+    train = [*python, "birdsound_ml.training.train", str(config_path), "--no-mlflow"]
+    subprocess.run(train, check=True)
+    (run_dir,) = set(RUNS_DIR.glob(f"{config.name}-*")) - before
+    subprocess.run([*python, "birdsound_ml.training.sweep", "--evaluate", str(run_dir)], check=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Train and compare a list of configs")
+    parser.add_argument("configs", nargs="*", type=Path)
+    parser.add_argument("--evaluate", type=Path, help="only evaluate this finished run")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    if args.evaluate:
+        from birdsound_ml.evaluation.report import evaluate_run
+        from birdsound_ml.training.device import default_device
+
+        evaluate_run(args.evaluate, test=False, device=default_device(), workers=3)
+        add_row(result_row(args.evaluate))
+        return 0
+
+    for path in args.configs:
+        name = load_train_config(path).name
+        done = set(pd.read_csv(TABLE)["name"]) if TABLE.exists() else set()
+        if name in done:
+            logger.info("%s is already in the table", name)
+            continue
+        if shutil.disk_usage(REPORTS_DIR).free < MIN_FREE_BYTES:
+            logger.error("less than %.0f GB free on the disk: stopping", MIN_FREE_BYTES / 1e9)
+            return 1
+        _run(path)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

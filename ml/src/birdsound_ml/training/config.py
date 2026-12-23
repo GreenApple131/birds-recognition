@@ -16,6 +16,21 @@ class ModelConfig(BaseModel):
     dropout: float = Field(default=0.3, ge=0, lt=1)
 
 
+class AugmentConfig(BaseModel):
+    """All off by default: the baseline sees the windows as they are."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    time_shift_s: float = Field(default=0.0, ge=0)
+    time_masks: int = Field(default=0, ge=0)
+    time_width: int = Field(default=40, gt=0)  # frames of 10 ms
+    freq_masks: int = Field(default=0, ge=0)
+    freq_width: int = Field(default=16, gt=0)  # mel bands
+    noise_probability: float = Field(default=0.0, ge=0, le=1)
+    noise_snr_db: tuple[float, float] = (0.0, 20.0)
+    mixup_alpha: float = Field(default=0.0, ge=0)
+
+
 class TrainConfig(BaseModel):
     """Defaults are the baseline (docs/04-ml-design.md). An experiment lists only its changes."""
 
@@ -30,6 +45,7 @@ class TrainConfig(BaseModel):
     samples_per_epoch: int | None = Field(default=None, gt=0)  # None: as many as train windows
 
     model: ModelConfig = ModelConfig()
+    augment: AugmentConfig = AugmentConfig()
 
     batch_size: int = Field(default=64, gt=1)
     epochs: int = Field(default=30, gt=0)

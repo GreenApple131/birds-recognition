@@ -15,14 +15,18 @@ Item = tuple[torch.Tensor, torch.Tensor, torch.Tensor]
 class CachedWindowDataset(Dataset[Item]):
     """One item per cached window.
 
-    - feature ``[1, mel, time]``: normalised with the train statistics of the cache;
+    - feature ``[1, mel, time]``: normalised with the train statistics of the cache, or with
+      ``raw=True`` the decibels as stored, which the augmentations need;
     - target ``[classes]``: multi-hot; noise is the zero vector, not a class of its own;
     - mask ``[classes]``: 0 where the truth is unknown. A species in the background of the
       recording may or may not sound in this very window, so its loss term is dropped.
     """
 
-    def __init__(self, cache: FeatureCache, codes: Sequence[str], split: str) -> None:
+    def __init__(
+        self, cache: FeatureCache, codes: Sequence[str], split: str, *, raw: bool = False
+    ) -> None:
         self.split = split
+        self._raw = raw
         self._config = cache.config
         rows = cache.index[cache.index["split"] == split]
         self._files = [cache.path(file) for file in rows["file"]]
@@ -33,8 +37,15 @@ class CachedWindowDataset(Dataset[Item]):
         return len(self._files)
 
     def __getitem__(self, i: int) -> Item:
-        feature = torch.from_numpy(np.load(self._files[i]).astype(np.float32))
-        return normalise(feature.unsqueeze(0), self._config), self.targets[i], self.masks[i]
+        feature = torch.from_numpy(np.load(self._files[i]).astype(np.float32)).unsqueeze(0)
+        if not self._raw:
+            feature = normalise(feature, self._config)
+        return feature, self.targets[i], self.masks[i]
+
+    def noise_bank(self) -> torch.Tensor:
+        """All noise windows ``[n, 1, mel, time]`` in decibels, float16 as stored."""
+        rows = (self.targets.sum(dim=1) == 0).nonzero().flatten().tolist()
+        return torch.from_numpy(np.stack([np.load(self._files[i]) for i in rows])).unsqueeze(1)
 
 
 def balanced_sampler(
