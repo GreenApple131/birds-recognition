@@ -1,0 +1,138 @@
+"""Log-mel and PCEN: correct on signals with a known answer, and equal to librosa."""
+
+from collections.abc import Callable
+
+import librosa
+import numpy as np
+import pytest
+import torch
+
+from audio_core.config import PreprocessingConfig
+from audio_core.features import FeatureExtractor, normalise, pcen
+from audio_core.io import decode
+
+CONFIG = PreprocessingConfig()
+SR = CONFIG.sample_rate
+N = CONFIG.window_samples
+TIME = np.arange(N) / SR
+
+# Centres of the triangular mel filters, computed independently of the code under test
+MEL_CENTRES = librosa.mel_frequencies(CONFIG.n_mels + 2, fmin=CONFIG.fmin, fmax=CONFIG.fmax)[1:-1]
+
+
+def tone(freq: float, amplitude: float = 0.5) -> np.ndarray:
+    return (amplitude * np.sin(2 * np.pi * freq * TIME)).astype(np.float32)
+
+
+def chirp(start: float, stop: float) -> np.ndarray:
+    phase = 2 * np.pi * (start * TIME + (stop - start) * TIME**2 / (2 * TIME[-1]))
+    return (0.5 * np.sin(phase)).astype(np.float32)
+
+
+def noise(level: float = 0.1) -> np.ndarray:
+    return (level * np.random.default_rng(0).standard_normal(N)).astype(np.float32)
+
+
+def extract(*signals: np.ndarray, config: PreprocessingConfig = CONFIG) -> np.ndarray:
+    return FeatureExtractor(config)(np.stack(signals)).numpy()
+
+
+def librosa_mel(signal: np.ndarray, power: float) -> np.ndarray:
+    return librosa.feature.melspectrogram(
+        y=signal,
+        sr=SR,
+        n_fft=CONFIG.n_fft,
+        hop_length=CONFIG.hop_length,
+        n_mels=CONFIG.n_mels,
+        fmin=CONFIG.fmin,
+        fmax=CONFIG.fmax,
+        power=power,
+    )
+
+
+# --- Shape and parity with librosa ---
+
+
+@pytest.mark.parametrize("frontend", ["logmel", "pcen"])
+def test_five_seconds_become_the_model_input_shape(frontend: str) -> None:
+    config = PreprocessingConfig.model_validate({"frontend": frontend})
+    features = FeatureExtractor(config)(np.stack([noise(), tone(1000)]))
+    assert features.shape == (2, 1, 128, 501)
+    assert features.shape[1:] == config.feature_shape
+    assert features.dtype == torch.float32
+    assert torch.isfinite(features).all()
+
+
+SIGNALS: dict[str, Callable[[], np.ndarray]] = {
+    "tone": lambda: tone(4000),
+    "chirp": lambda: chirp(1000, 8000),
+    "noise": noise,
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "tolerance_db"),
+    # The rest is float32 rounding in torch's FFT and filterbank: it shows in bins far below
+    # the peak, and a chirp has the most of them. 0.002 dB is ~1e-4 of the features' std.
+    [("tone", 1e-3), ("noise", 1e-3), ("chirp", 2e-3)],
+)
+def test_logmel_equals_librosa(name: str, tolerance_db: float) -> None:
+    signal = SIGNALS[name]()
+    expected = librosa.power_to_db(librosa_mel(signal, 2.0), ref=1.0, amin=1e-10, top_db=80.0)
+    assert np.abs(extract(signal)[0, 0] - expected).max() <= tolerance_db
+
+
+def test_logmel_equals_librosa_after_an_mp3_round_trip(make_audio) -> None:
+    signal = decode(make_audio("a.mp3", freq=3000, seconds=5.5))[:N]
+    expected = librosa.power_to_db(librosa_mel(signal, 2.0), ref=1.0, amin=1e-10, top_db=80.0)
+    assert np.abs(extract(signal)[0, 0] - expected).max() <= 1e-3
+
+
+@pytest.mark.parametrize("name", SIGNALS)
+def test_pcen_equals_librosa(name: str) -> None:
+    """Same mel input for both: in empty bins PCEN amplifies the rounding noise of the FFT."""
+    mel = (librosa_mel(SIGNALS[name](), 1.0) * 2**31).astype(np.float32)
+    expected = librosa.pcen(mel.astype(np.float64), sr=SR, hop_length=CONFIG.hop_length)
+    actual = pcen(torch.as_tensor(mel), PreprocessingConfig(frontend="pcen")).numpy()
+    np.testing.assert_allclose(actual, expected, rtol=1e-3)
+
+
+def test_pcen_frontend_scales_magnitudes_as_librosa_recommends() -> None:
+    signal = noise()
+    expected = librosa.pcen(librosa_mel(signal, 1.0) * 2**31, sr=SR, hop_length=CONFIG.hop_length)
+    actual = extract(signal, config=PreprocessingConfig(frontend="pcen"))[0, 0]
+    np.testing.assert_allclose(actual, expected, rtol=1e-3)
+
+
+# --- Properties that serving relies on ---
+
+
+@pytest.mark.parametrize("frontend", ["logmel", "pcen"])
+def test_a_window_does_not_depend_on_its_batch(frontend: str) -> None:
+    """top_db is relative to the peak: taken over the batch, a loud neighbour would clip others."""
+    config = PreprocessingConfig.model_validate({"frontend": frontend})
+    quiet = noise(1e-5)
+    alone = extract(quiet, config=config)[0]
+    np.testing.assert_allclose(extract(tone(1000, 1.0), quiet, config=config)[1], alone, rtol=1e-5)
+
+
+def test_a_long_recording_gives_the_same_features_as_its_windows_one_by_one() -> None:
+    signals = [tone(500.0 * (i + 1), 0.01 * (i + 1)) for i in range(19)]
+    one_by_one = np.concatenate([extract(signal) for signal in signals])
+    np.testing.assert_array_equal(extract(*signals), one_by_one)
+
+
+def test_normalise_uses_the_statistics_from_the_config() -> None:
+    config = CONFIG.with_normalisation(mean=-40.0, std=20.0)
+    features = torch.tensor([-40.0, -20.0, -80.0])
+    assert normalise(features, config).tolist() == [0.0, 1.0, -2.0]
+
+
+def test_normalise_without_statistics_is_an_error() -> None:
+    with pytest.raises(ValueError, match="norm_mean"):
+        normalise(torch.zeros(1), CONFIG)
+
+
+def test_windows_of_the_wrong_length_are_rejected() -> None:
+    with pytest.raises(ValueError, match="160000"):
+        FeatureExtractor(CONFIG)(np.zeros((1, 1000), dtype=np.float32))
