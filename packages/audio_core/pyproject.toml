@@ -3,7 +3,18 @@ name = "audio-core"
 version = "0.1.0"
 description = "Shared audio preprocessing and postprocessing for training and serving (single source of truth, no training/serving skew)"
 requires-python = ">=3.13,<3.14"
-dependencies = []
+dependencies = [
+    "numpy>=2.5.5",
+    "pydantic>=2.14",
+]
+
+[project.optional-dependencies]
+# Spectrograms need torch (hundreds of MB). The api only probes and decodes uploads, so it
+# installs plain audio-core; worker and ml install audio-core[dsp].
+dsp = [
+    "torch>=2.16.0",
+    "torchaudio>=2.11.1",
+]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]

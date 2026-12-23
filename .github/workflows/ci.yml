@@ -88,6 +88,10 @@ jobs:
       - name: Install workspace
         run: uv sync --locked
 
+      # audio_core decodes through the ffmpeg CLI; its tests synthesise their own fixtures.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       # Unit tests take their configuration from .env.example: no .env, no services needed.
       - name: pytest (unit)
         run: make test

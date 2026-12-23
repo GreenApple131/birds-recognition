@@ -29,6 +29,7 @@ birdsound-ml = { workspace = true }
 # Root sources apply to every workspace member. Linux (Docker images, CI) takes CPU-only
 # wheels: the PyPI ones bundle CUDA (~GBs). macOS takes PyPI wheels, which include MPS.
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchaudio = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
@@ -39,6 +40,7 @@ explicit = true  # only packages pinned to it above come from here; everything e
 dev = [
     "celery-types>=0.26.0",
     "httpx2>=2.18.1",
+    "librosa>=1.1.0",
     "mypy>=2.4.1",
     "pandas-stubs>=3.1.2.261202",
     "pre-commit>=4.7.0",
@@ -105,6 +107,10 @@ warn_unused_configs = true
 strict_equality = true
 extra_checks = true
 pretty = true
+
+[[tool.mypy.overrides]]
+module = ["torchaudio.*", "sklearn.*"]  # ship no type information
+ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = ["audio_core.*", "birdsound_common.*", "birdsound_db.*"]  # "pkg.*" also matches "pkg" itself
