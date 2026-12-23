@@ -9,6 +9,7 @@ import pytest
 
 from audio_core.io import AudioTooLong, DecodeError, UnsupportedMedia, decode, probe
 
+REAL_RUN = subprocess.run
 FORMATS = ["a.wav", "a.mp3", "a.m4a", "a.ogg", "a.flac"]
 
 
@@ -115,19 +116,41 @@ def test_recording_over_the_limit_is_rejected(make_audio) -> None:
     assert len(decode(path, max_duration_s=3.0)) == 96_000
 
 
-def test_limit_counts_samples_not_the_timestamps_in_the_file(tmp_path: Path) -> None:
-    """Timestamps are part of the upload: here every packet claims to start at zero."""
+def frozen_clock(tmp_path: Path, make_audio) -> Path:
+    """Every packet claims to start at zero, so a limit on timestamps is never reached."""
     path = tmp_path / "frozen_clock.mkv"
     command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=30"]
     command += ["-af", "asetpts=0", "-c:a", "pcm_s16le", str(path)]
     subprocess.run(command, check=True)
-    with pytest.raises(AudioTooLong):
-        decode(path, max_duration_s=2.0)
+    return path
+
+
+def changing_sample_rate(tmp_path: Path, make_audio) -> Path:
+    """Each switch makes ffmpeg rebuild its filters, which resets any counter inside them."""
+    parts = [
+        make_audio(f"{rate}.mp3", seconds=1.5, sample_rate=rate, extra=["-write_xing", "0"])
+        for rate in (44_100, 48_000)
+    ]
+    path = tmp_path / "patchwork.mp3"
+    path.write_bytes(b"".join(part.read_bytes() for part in parts) * 10)
+    return path
+
+
+@pytest.mark.parametrize("craft", [frozen_clock, changing_sample_rate])
+def test_crafted_file_cannot_get_past_the_limit(tmp_path: Path, make_audio, craft) -> None:
+    path = craft(tmp_path, make_audio)
+    assert len(decode(path)) > 25 * 32_000
     # The point is memory: ffmpeg must stop at the limit, not hand over everything first
-    with patch("audio_core.io.np.frombuffer", wraps=np.frombuffer) as read:
-        with pytest.raises(AudioTooLong):
-            decode(path, max_duration_s=2.0)
-        assert len(read.call_args.args[0]) <= 3 * 32_000 * 4
+    outputs: list[bytes] = []
+
+    def recording_run(*args, **kwargs):
+        result = REAL_RUN(*args, **kwargs)
+        outputs.append(result.stdout)
+        return result
+
+    with patch("audio_core.io.subprocess.run", recording_run), pytest.raises(AudioTooLong):
+        decode(path, max_duration_s=2.0)
+    assert len(outputs[0]) <= 4 * 32_000 * 4
 
 
 def test_hung_decoder_is_killed(make_audio) -> None:

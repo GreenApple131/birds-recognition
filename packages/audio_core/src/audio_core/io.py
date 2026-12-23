@@ -94,12 +94,13 @@ def decode(
     # A bare `-ac 1` averages the channels of integer sources but sums them with a gain of
     # 0.707 for float ones (MP3, AAC): the same stereo recording would be 3 dB louder as MP3
     # than as WAV. rematrix_maxval=1 makes it the average for both.
-    filters = f"aresample={sample_rate}:ochl=mono:rematrix_maxval=1.0"
+    to_mono = f"aresample={sample_rate}:ochl=mono:rematrix_maxval=1.0"
+    command += ["-map", "0:a:0", "-af", to_mono, "-ac", "1", "-ar", str(sample_rate)]
     if max_duration_s is not None:
-        # One second extra shows that the limit is exceeded. Not `-t`: it trusts the
-        # timestamps in the file, while atrim counts the samples that really come out.
-        filters += f",atrim=end_sample={round((max_duration_s + 1.0) * sample_rate)}"
-    command += ["-map", "0:a:0", "-af", filters, "-ac", "1", "-ar", str(sample_rate)]
+        # Cap the bytes that ffmpeg writes. `-t` trusts the timestamps in the file, and a
+        # filter such as atrim starts counting again whenever the file changes its format.
+        # One second extra shows that the limit is exceeded.
+        command += ["-fs", str(round((max_duration_s + 1.0) * sample_rate) * 4)]
     command += ["-f", "f32le", "-"]
     try:
         result = subprocess.run(
