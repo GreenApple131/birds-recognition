@@ -1,0 +1,28 @@
+# Candidate species for the dataset (docs/04-ml-design.md#вибір-видів): 15 + 5 reserve.
+# P1-T1 fetches xeno-canto metadata for all of them; P1-T2 applies the inclusion criteria
+# and writes the final ml/data/species.yaml (reserve species replace those that fail).
+#
+# code: internal slug of the Latin name (also the directory name under ml/data/raw/xc/).
+# latin: as xeno-canto (IOC taxonomy) names the species; the API query is sp:"<latin>".
+species:
+  - {code: parus_major, latin: Parus major, uk: Велика синиця, en: Great Tit}
+  - {code: turdus_merula, latin: Turdus merula, uk: Чорний дрізд, en: Common Blackbird}
+  - {code: erithacus_rubecula, latin: Erithacus rubecula, uk: Вільшанка, en: European Robin}
+  - {code: fringilla_coelebs, latin: Fringilla coelebs, uk: Зяблик, en: Common Chaffinch}
+  - {code: sturnus_vulgaris, latin: Sturnus vulgaris, uk: Шпак звичайний, en: Common Starling}
+  - {code: passer_domesticus, latin: Passer domesticus, uk: Горобець хатній, en: House Sparrow}
+  - {code: cuculus_canorus, latin: Cuculus canorus, uk: Зозуля звичайна, en: Common Cuckoo}
+  - {code: luscinia_luscinia, latin: Luscinia luscinia, uk: Соловейко східний, en: Thrush Nightingale}
+  - {code: corvus_cornix, latin: Corvus cornix, uk: Ворона сіра, en: Hooded Crow}
+  - {code: pica_pica, latin: Pica pica, uk: Сорока, en: Eurasian Magpie}
+  - {code: dendrocopos_major, latin: Dendrocopos major, uk: Дятел звичайний, en: Great Spotted Woodpecker}
+  - {code: sylvia_atricapilla, latin: Sylvia atricapilla, uk: Кропив'янка чорноголова, en: Eurasian Blackcap}
+  - {code: phylloscopus_collybita, latin: Phylloscopus collybita, uk: Вівчарик-ковалик, en: Common Chiffchaff}
+  - {code: emberiza_citrinella, latin: Emberiza citrinella, uk: Вівсянка звичайна, en: Yellowhammer}
+  - {code: hirundo_rustica, latin: Hirundo rustica, uk: Ластівка сільська, en: Barn Swallow}
+  # --- reserve ---
+  - {code: cyanistes_caeruleus, latin: Cyanistes caeruleus, uk: Синиця блакитна, en: Eurasian Blue Tit, reserve: true}
+  - {code: carduelis_carduelis, latin: Carduelis carduelis, uk: Щиглик, en: European Goldfinch, reserve: true}
+  - {code: oriolus_oriolus, latin: Oriolus oriolus, uk: Вивільга, en: Eurasian Golden Oriole, reserve: true}
+  - {code: phoenicurus_ochruros, latin: Phoenicurus ochruros, uk: Горихвістка чорна, en: Black Redstart, reserve: true}
+  - {code: corvus_corax, latin: Corvus corax, uk: Крук, en: Northern Raven, reserve: true}

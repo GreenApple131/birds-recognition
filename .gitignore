@@ -13,6 +13,7 @@
 
 # --- ML data and artifacts (manifests in ml/data/manifests ARE committed) ---
 ml/data/raw/
+ml/data/interim/
 ml/data/audio/
 ml/data/cache/
 ml/data/tmp/

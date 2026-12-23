@@ -12,7 +12,7 @@
 
 | Джерело | Роль | Доступ | Ліцензія | Статус фактів |
 |---|---|---|---|---|
-| **xeno-canto** | Основне джерело записів птахів | API v3 `https://xeno-canto.org/api/3/recordings`, параметр `key`; ключ — у профілі зареєстрованого користувача з підтвердженим email; з **10.10.2025 ключ обов'язковий** | Своя CC-ліцензія на кожен запис (BY, BY-SA, BY-NC, BY-NC-SA, BY-NC-ND…) | Обов'язковість ключа підтверджена кількома джерелами. Синтаксис тегів запиту, пагінація, rate limits, назви полів відповіді — **`TODO: verify`** на https://xeno-canto.org/explore/api (сторінка недоступна для автоматичного читання через бот-захист) |
+| **xeno-canto** | Основне джерело записів птахів | API v3 `https://xeno-canto.org/api/3/recordings`, параметр `key`; ключ — у профілі зареєстрованого користувача з підтвердженим email; з **10.10.2025 ключ обов'язковий** | Своя CC-ліцензія на кожен запис (BY, BY-SA, BY-NC, BY-NC-SA, BY-NC-ND…) | Обов'язковість ключа підтверджена кількома джерелами. Деталі API (теги запиту, пагінація, `User-Agent`, поля) підтверджено 2026-12-23 — [open-questions Q-01](open-questions.md); клієнт — `birdsound_ml.data.fetch_metadata` (P1-T1) |
 | **BirdCLEF (Kaggle)** | Альтернатива / доповнення: готові дампи xeno-canto + iNaturalist для відповідних регіонів | Kaggle competition data, потрібна згода з правилами змагання | Правила змагання | BirdCLEF+ 2026 — Пантанал (Бразилія), тобто **майже не містить наших видів**. Корисні як джерело ідей і ноутбуків; європейські види — у ранніх виданнях (2021–2023) — `TODO: verify` |
 | **freefield1010, warblrb10k** | Негативи `noise` (кліпи з міткою `hasbird=0`) | DCASE 2018 Task 3 «Bird Audio Detection» | `TODO: verify` (ймовірно CC BY) | `TODO: verify` |
 | **ESC-50** | Негативи: дощ, вітер, транспорт, кроки, голоси (без класів `chirping_birds`, `crow`, `rooster`, `hen`) | GitHub `karolpiczak/ESC-50` | `TODO: verify` (ймовірно CC BY-NC) | `TODO: verify` |
@@ -63,7 +63,7 @@
 |---|---|
 | `source`, `source_id` | `xc`, `XC123456` |
 | `species_code` | основний вид (наш `code`) |
-| `secondary_species` | фонові види з метаданих xeno-canto (поле `also` — `TODO: verify` у v3) |
+| `secondary_species` | фонові види з метаданих xeno-canto (поле `also`, список латинських назв; підтверджено у v3) |
 | `recordist` | автор — ключ групування для спліту |
 | `quality` | рейтинг A–E |
 | `vocalization_type` | song / call / … (поле `type`) |

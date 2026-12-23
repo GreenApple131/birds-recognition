@@ -46,7 +46,7 @@ ml/
     training/     # Dataset, моделі, цикл навчання
     evaluation/   # метрики, пороги, звіти, регресійний гейт
     export/       # ONNX-експорт, паритет, model card, реєстрація
-  data/           # ДАНІ: manifests/ (у git), raw/ audio/ cache/ (gitignored)
+  data/           # ДАНІ: manifests/ (у git), raw/ interim/ audio/ cache/ (gitignored)
   configs/        # YAML-конфіги запусків навчання
   notebooks/      # EDA, теорія DSP, аналіз помилок
   reports/        # згенеровані звіти й графіки (у git)

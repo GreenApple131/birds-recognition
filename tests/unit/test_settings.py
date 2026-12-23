@@ -18,14 +18,19 @@ from sqlalchemy import make_url
 from birdsound_api.settings import ApiSettings
 from birdsound_common.settings import ConfigError, PostgresSettings, S3Settings, load_settings
 from birdsound_db.connection import database_url
+from birdsound_ml.settings import XenoCantoSettings
 from birdsound_worker.settings import WorkerSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_EXAMPLE = REPO_ROOT / ".env.example"
 COMPOSE_FILE = REPO_ROOT / "infra" / "compose" / "compose.yml"
 
-# Settings each service loads at startup (the mixins are covered through them)
+# Settings each service loads at startup (the mixins are covered through them):
+# .env.example alone must be a working configuration for them.
 SERVICE_SETTINGS: list[type[BaseSettings]] = [ApiSettings, WorkerSettings, PostgresSettings]
+# Settings with a personal secret (no usable placeholder): listed in .env.example, left empty.
+PERSONAL_SETTINGS: list[type[BaseSettings]] = [XenoCantoSettings]
+ALL_SETTINGS = SERVICE_SETTINGS + PERSONAL_SETTINGS
 
 
 def env_names(cls: type[BaseSettings]) -> set[str]:
@@ -40,7 +45,7 @@ def example_vars() -> dict[str, str | None]:
 # --- .env.example <-> Settings -------------------------------------------------------
 
 
-@pytest.mark.parametrize("cls", SERVICE_SETTINGS, ids=lambda c: c.__name__)
+@pytest.mark.parametrize("cls", ALL_SETTINGS, ids=lambda c: c.__name__)
 def test_env_example_lists_every_field(cls: type[BaseSettings]) -> None:
     assert env_names(cls) - example_vars().keys() == set()
 
@@ -53,10 +58,17 @@ def test_env_example_is_a_complete_config(cls: type[BaseSettings], env_example: 
 
 def test_env_example_has_no_stale_variables() -> None:
     """Every variable is read by a Settings class or by compose: none is left over."""
-    known = set().union(*(env_names(cls) for cls in SERVICE_SETTINGS))
+    known = set().union(*(env_names(cls) for cls in ALL_SETTINGS))
     known |= set(re.findall(r"\$\{([A-Z0-9_]+)", COMPOSE_FILE.read_text()))
 
     assert example_vars().keys() - known == set()
+
+
+def test_personal_secret_left_empty_in_env_example(env_example: Path) -> None:
+    """A real key must never land in the committed template; empty = missing = clear error."""
+    assert example_vars()["XC_API_KEY"] in ("", None)
+    with pytest.raises(ConfigError, match="missing environment variables: XC_API_KEY"):
+        load_settings(XenoCantoSettings, _env_file=env_example)
 
 
 # --- fail fast with a useful message -----------------------------------------------------

@@ -55,7 +55,10 @@
 | **P0-T3** Docker-образи і compose | ✅ | `infra/docker/Dockerfile` (цілі `api`/`worker`), `infra/compose/compose.yml` (default + профілі `ml`, `obs`); `make up` → усе healthy за ~10 с; `/health` 200; heartbeat beat→Redis→worker кожні 30 с; 16 юніт + 4 інтеграційні тести (`make test-integration`). Креди в compose — dev-дефолти `${VAR:-...}` (у P0-T4 перенесено в `.env`) |
 | **P0-T4** Конфігурація | ✅ | `packages/common` + `ApiSettings`/`WorkerSettings`; `.env.example` (хостові значення), compose бере `.env` через `--env-file` і `${VAR:?...}`; fail-fast з іменами змінних (`ConfigError`); uvicorn `--factory`, `app_factory.create_celery_app` + `@shared_task`; 34 юніт + 4 інтеграційні тести |
 | **P0-T5** CI-скелет (GitHub Actions) | ✅ | `.github/workflows/ci.yml`: `lint` і `unit` паралельно → `build` (amd64, без push, кеш `type=gha`, smoke torch `+cpu`); actions за SHA + `.github/dependabot.yml` (лише Actions, рішення автора). PR #1 зелений за 5.0 хв (`build` ~4 хв холодним; кеш PR не видно з `main`, наповнюється прогоном на `main`) |
-| P1-T1 Клієнт метаданих xeno-canto | ⏭ **наступна** | Потрібен API-ключ xeno-canto (`XC_API_KEY`, ручна реєстрація автора) і текст документації API v3 від автора (сайт блокує автоматичне читання) |
+| **P1-T1** Клієнт метаданих xeno-canto | ✅ | `uv run python -m birdsound_ml.data.fetch_metadata` (`--offline`, `--refresh`, `--species`): 20 видів, 176 запитів за 4.4 хв, 91 656 записів (Європа); сирі сторінки — `ml/data/raw/xc/<code>/<hash>/` (177 МБ), таблиця — `ml/data/interim/candidates.parquet` (8.3 МБ, gitignored); повторний запуск — 0 HTTP |
+| P1-T2 Вибір видів | ⏭ **наступна** | **Вхід:** `ml/data/interim/candidates.parquet` (колонки — `birdsound_ml.data.xc_normalize.COLUMNS`) + `ml/configs/species_candidates.yaml` (15 основних + 5 `reserve`). **Вихід:** `ml/data/species.yaml` (`code`, латинська, UA, EN; комітиться) і звіт `ml/reports/species_selection.md`. Попередня оцінка (зведення `fetch_metadata`): усі 20 видів з великим запасом проходять критерії (≥ 80 A/B, ≥ 20 авторів, ≥ 30 хв), мінімум — 882 записи A/B і 155 авторів. Врахувати: у `corvus_cornix` один автор має ~84 % записів (ліміт ≤ 10 на автора на вид — у P1-T3); 27 % записів — ND-ліцензії (навчати можна, похідні в UI — ні); 133 записи зі `status` ≠ `identified` — відкидати |
+
+**Git-процес:** коміт задачі — у `main` локально; push — лише з дозволу автора. Зміни, які треба перевірити в CI (як P0-T5), — гілка + PR; PR відкриває і мерджить автор (`gh` немає, стан CI — через публічний API).
 
 Перед кожною задачею: прочитати її в `docs/08-detailed-plan.md`, виконати кроки, **перевірити DoD командою/тестом**, коротко записати відповіді на «навчальний чекпоінт» у [docs/learning-log.md](docs/learning-log.md), закомітити. Нові невирішені питання — у `docs/open-questions.md` з дефолтом, без блокування.
 
@@ -68,19 +71,22 @@ uv python install 3.13
 git clone <repo-url> && cd birds-recognition
 uv sync
 make install             # uv sync + pre-commit install
-make lint && make test   # очікується: 34 passed
+make lint && make test   # очікується: 68 passed
 cp .env.example .env     # без нього make up підкаже те саме
 make up && make test-integration   # Docker Desktop має бути запущений; 4 passed
+
+# ML-дані не в git: відтворити локально (потрібен XC_API_KEY у .env — ключ з акаунта xeno-canto автора)
+uv run python -m birdsound_ml.data.fetch_metadata   # ~4.5 хв, 176 запитів; повторно — з кешу, 0 запитів
 ```
 
-## Факти, перевірені на P0-T1…P0-T3, і підводні камені
+## Факти, перевірені на P0-T1…P1-T1, і підводні камені
 
 - ML-стек під Python 3.13 (linux x86_64, CPU): torch 2.15.0, **torchaudio 2.11.1 (відстає від torch — режим підтримки)**, torchvision 0.29.2, onnxruntime 1.31.1, onnx 1.23.2, **librosa 1.0.0 (новий мажорний — перевірити дефолти перед паритет-тестом)**, timm 1.0.31 (**на macOS arm64 — ті самі версії, `torch.backends.mps.is_available() == True`, перевірено 2026-11-08**). `torchaudio.transforms.MelSpectrogram(sample_rate=32000, n_fft=2048, hop_length=320, n_mels=128, f_min=150, f_max=14000, mel_scale="slaney", norm="slaney", pad_mode="constant")` на 5 с дає `[1, 128, 501]` — як у ML-дизайні, на обох платформах.
 - torch (зараз 2.16.0) у залежностях `birdsound-worker`. Кореневий `[tool.uv.sources] torch` з маркером `sys_platform == 'linux'` → індекс `pytorch-cpu` (`explicit = true`): Linux/Docker бере `+cpu`-колеса, Mac — PyPI (з MPS). Не прибирати маркер, бо інакше в образ потрапить CUDA. Коли torch/torchaudio знадобляться в `audio_core`, подумати про extra, щоб torch не потрапив в образ api.
 - **MPS (GPU M2)** можна використовувати для навчання, але детермінізм і паритет-тести — лише на CPU.
 - **arm64 vs amd64:** образи, зібрані на Mac, — arm64; EC2 `t3` — amd64. Продакшн-образи збирає CI (linux/amd64) або `docker buildx --platform linux/amd64`.
 - 16 ГБ RAM: compose-стек + навчання — тримати профілі `ml`/`obs` вимкненими, коли не потрібні.
-- Сторінка API xeno-canto (`https://xeno-canto.org/explore/api`) **блокує автоматичне читання** (бот-захист) — попросити автора вставити текст документації. Відомо: API v3 `https://xeno-canto.org/api/3/recordings`, параметр `key`, ключ обов'язковий з 10.10.2025.
+- Сторінка API xeno-canto (`https://xeno-canto.org/explore/api`) **блокує автоматичне читання** (бот-захист): нові деталі — лише з тексту від автора. Що відомо (вставлено 2026-12-23) — у docstring `birdsound_ml/data/xc_client.py` і [Q-01](docs/open-questions.md). Головне: обов'язковий `User-Agent`, ключ іде в URL (`?key=`), тому логер `httpx2` приглушено (`quiet_http_logs`) — **ніколи не логувати URL запитів**.
 - Node.js не використовується; Mermaid перевіряти рендером на GitHub.
 - **mypy 2.4: `strict = true` у `[[tool.mypy.overrides]]` вмикає strict глобально** — для per-module strict прапорці розписані явно в `pyproject.toml`. Не «спрощувати» назад.
 - ruff 0.17 форматує Python-блоки в Markdown — `*.md` виключено з `ruff format`.
@@ -95,3 +101,4 @@ make up && make test-integration   # Docker Desktop має бути запуще
 - `cpus: 2` у compose не змінює `torch.get_num_threads()` (=8): потоки ORT/torch треба обмежувати явно (фази 5–6).
 - **`.env` — хостові адреси** (`localhost:5433`, `localhost:9000`), контейнерам compose передає мережеві (`postgres:5432`) через `environment:`. `POSTGRES_PASSWORD` контейнер застосовує лише при створенні тому `pgdata`: зміна в `.env` потребує `ALTER USER` або нового тому.
 - **pydantic-settings:** порожня змінна = відсутня (`env_ignore_empty`); оточення має пріоритет над `.env`, тож у тестах — фікстура `env_example` (чистить оточення, дає шлях до `.env.example`). mypy потребує плагіна `pydantic.mypy` (уже в `pyproject.toml`), інакше `Settings()` — «missing named argument».
+- **ML-дані:** pandas **3.x** (рядки — `str` на pyarrow, copy-on-write). Перший імпорт pandas/pyarrow після `uv sync` компілює байткод (~15 с), далі тести йдуть ~1–2 с. Таблиці-проміжні (`candidates.parquet`) — у `ml/data/interim/` (gitignored, > 500 КБ ліміту хука); у git — лише `ml/data/manifests/`. Шляхи — `birdsound_ml.paths`.
