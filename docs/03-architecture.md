@@ -218,7 +218,7 @@ sequenceDiagram
 flowchart LR
     A["Метадані xeno-canto<br/>fetch_metadata"] --> B["Фільтрація<br/>якість A/B, ліцензія, тривалість"]
     B --> C["Завантаження аудіо<br/>SHA-256, маніфест"]
-    N["Негативи<br/>freefield1010, warblrb10k, ESC-50"] --> C
+    N["Негативи<br/>freefield1010, ESC-50"] --> C
     C --> D["Спліт за recordist<br/>train / val / test"]
     D --> E["audio_core<br/>decode, windows, log-mel"]
     E --> F["Вибір вікон<br/>weak labels, top-K за енергією"]
