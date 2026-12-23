@@ -166,8 +166,14 @@ def test_cache_carries_statistics_of_its_own_train_windows(
     cache = reopen(manifests, tmp_path)
     train = index[index["split"] == "train"]
     pixels = np.stack([np.load(cache.path(f)) for f in train["file"]]).astype(np.float64)
-    assert cache.config.norm_mean == pytest.approx(pixels.mean(), abs=1e-3)
-    assert cache.config.norm_std == pytest.approx(pixels.std(), abs=1e-3)
+    below_peak = pixels - pixels.max(axis=(1, 2), keepdims=True)
+    assert cache.config.norm_mean == pytest.approx(below_peak.mean(), abs=1e-3)
+    assert cache.config.norm_std == pytest.approx(below_peak.std(), abs=1e-3)
+
+    # The same cache serves the experiment without peak subtraction, with other statistics
+    plain = reopen(manifests, tmp_path, PreprocessingConfig(subtract_peak=False)).config
+    assert plain.norm_mean == pytest.approx(pixels.mean(), abs=1e-3)
+    assert plain.norm_std == pytest.approx(pixels.std(), abs=1e-3)
 
 
 def test_changed_or_missing_audio_stops_the_build(manifests, tmp_path: Path) -> None:

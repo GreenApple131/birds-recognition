@@ -21,8 +21,11 @@ def cache(tmp_path) -> FeatureCache:
     for label, count in counts.items():
         for i in range(count):
             name = f"{label}_{i}.npy"
-            # Every file has its own value, so swapping two files cannot go unnoticed
-            np.save(tmp_path / name, np.full((128, 501), len(rows), dtype=np.float16))
+            # Peak 0 dB, the rest is below it by a value of its own for every file, so
+            # swapping two files cannot go unnoticed
+            feature = np.full((128, 501), -len(rows), dtype=np.float16)
+            feature[0, 0] = 0
+            np.save(tmp_path / name, feature)
             rows.append(
                 {
                     "file": name,
@@ -42,7 +45,7 @@ def test_item_shapes_and_normalisation(cache: FeatureCache) -> None:
     assert feature.shape == (1, 128, 501)
     assert feature.dtype == target.dtype == mask.dtype == torch.float32
     for i in (0, 60, 119):
-        assert dataset[i][0].unique().tolist() == pytest.approx([(i + 40) / 20])
+        assert dataset[i][0][0, -1, -1].item() == pytest.approx((40 - i) / 20)
 
 
 def test_target_is_multi_hot_in_model_output_order(cache: FeatureCache) -> None:

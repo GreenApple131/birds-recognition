@@ -11,6 +11,7 @@
 | Вперше тут | [01-vision](01-vision.md) → [03-architecture](03-architecture.md) → [07-roadmap](07-roadmap.md) |
 | Хочете знати, що вже зроблено і що далі | [ROADMAP](../ROADMAP.md) — живий файл прогресу |
 | Автор, починаю роботу | [08-detailed-plan](08-detailed-plan.md) (беклог) + [open-questions](open-questions.md) |
+| Хочете зрозуміти, як працює модель | [12-how-the-model-works](12-how-the-model-works.md) — без попередніх знань |
 | Цікавить ML | [04-ml-design](04-ml-design.md) — головний навчальний документ |
 | Рев'юер коду / інфри | [05-api-spec](05-api-spec.md), [06-data-model](06-data-model.md), [09-testing-and-quality](09-testing-and-quality.md), [10-ops-and-deploy](10-ops-and-deploy.md), [adr/](adr/) |
 
@@ -29,7 +30,8 @@
 | [08-detailed-plan](08-detailed-plan.md) | 69 задач з DoD, залежностями, чекпоінтами; діаграма залежностей |
 | [09-testing-and-quality](09-testing-and-quality.md) | Тестова стратегія, ML-тести, регресійний гейт моделі, CI |
 | [10-ops-and-deploy](10-ops-and-deploy.md) | Compose, AWS, секрети, бекапи, метрики, алерти, оновлення моделі |
-| [11-risks](11-risks.md) | 16 ризиків з мітигацією |
+| [11-risks](11-risks.md) | 18 ризиків з мітигацією |
+| [12-how-the-model-works](12-how-the-model-works.md) | Простими словами: датасет, спектрограма, архітектура `BirdCNN`, навчання |
 | [glossary](glossary.md) | Терміни UA/EN |
 | [open-questions](open-questions.md) | Відкриті питання і прийняті припущення |
 

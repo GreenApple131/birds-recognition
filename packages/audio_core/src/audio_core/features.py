@@ -102,7 +102,14 @@ def _running_average(energy: torch.Tensor, b: float) -> torch.Tensor:
 
 
 def normalise(features: torch.Tensor, config: PreprocessingConfig) -> torch.Tensor:
-    """Shift and scale by the global statistics of the training split."""
+    """Features ``[..., mel, time]`` to the model input.
+
+    Log-mel windows are first measured from their own peak (0 dB), which removes loudness:
+    in decibels a gain is one constant added to every value. Then the global statistics of
+    the training split bring all values to mean 0 and std 1.
+    """
     if config.norm_mean is None or config.norm_std is None:
         raise ValueError("norm_mean and norm_std are not set in the preprocessing config")
+    if config.frontend == "logmel" and config.subtract_peak:
+        features = features - features.amax(dim=(-2, -1), keepdim=True)
     return (features - config.norm_mean) / config.norm_std

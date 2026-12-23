@@ -177,7 +177,7 @@
 
 ### Крок D3. Лог-мел-спектрограма
 
-**Що робимо.** `MelSpectrogram` (torchaudio) → `AmplitudeToDB` → нормалізація.
+**Що робимо.** `MelSpectrogram` (torchaudio) → дБ → віднімання піка вікна → нормалізація. Пояснення простими словами — [12-how-the-model-works](12-how-the-model-works.md).
 
 **Параметри за замовчуванням:**
 
@@ -193,11 +193,12 @@
 | `mel_scale`, `norm` | `"slaney"`, `"slaney"` | — | **збіг з librosa за замовчуванням** |
 | `pad_mode` | `"constant"` | — | **збіг з librosa ≥ 0.10** |
 | dB | `ref=1.0`, `amin=1e-10`, `top_db=80` | — | |
-| нормалізація | глобальні mean/std по train | per-window z-score | статистики зберігаються в `PreprocessingConfig` |
+| `subtract_peak` | `True` | `False` (ablation) | найгучніша точка вікна = 0 дБ: прибирає гучність зі входу ([Q-28](open-questions.md), R17). Застосовує `normalise()` після кешу, тож обидва варіанти вчаться з одного кешу |
+| нормалізація | глобальні mean/std по train, після віднімання піка | per-window z-score | статистики зберігаються в `PreprocessingConfig` разом із хешем входу, на якому їх пораховано |
 
 Вихідний тензор моделі: `[B, 1, 128, 501]`.
 
-**librosa ↔ torchaudio.** Librosa — для ноутбуків і візуалізації, torchaudio — у `audio_core`. Паритет-тест на синусоїдах і реальних фікстурах: `max |Δ| ≤ 1e-3 dB` після вирівнювання параметрів (`mel_scale`, `norm`, `pad_mode`, `center`). `TODO: verify` — у torchaudio 2.8–2.9 оголошено перехід у режим підтримки та перенесення I/O в TorchCodec; трансформації `MelSpectrogram`/`AmplitudeToDB` мають лишитися, але це треба перевірити на старті фази 2. Наш I/O однаково йде через ffmpeg.
+**librosa ↔ torchaudio.** Librosa — для ноутбуків і візуалізації, torchaudio — у `audio_core`. Паритет-тест на синусоїдах і реальних фікстурах: `max |Δ| ≤ 2e-3 dB` (різниця — округлення float32 у точках далеко під піком) після вирівнювання параметрів (`mel_scale`, `norm`, `pad_mode`, `center`). Наш I/O йде через ffmpeg, а не torchaudio.
 
 **Що виміряти / візуалізувати.** Галерея: 3 спектрограми на вид (song і call); середня спектрограма по виду; гістограма значень dB до/після нормалізації.
 
@@ -303,7 +304,7 @@
 | Loss | `BCEWithLogitsLoss` з маскою вторинних видів | + `pos_weight` |
 | Точність | fp32 на CPU; AMP (fp16) на GPU | — |
 | Відтворюваність | `seed=42` для `random`/`numpy`/`torch`; `torch.use_deterministic_algorithms(True)`; на GPU — `CUBLAS_WORKSPACE_CONFIG=:4096:8`; фіксований порядок маніфесту | — |
-| Залізо | CPU локально (CNN з нуля), Kaggle GPU (timm, Perch) | Colab — запасний |
+| Залізо | GPU Mac через MPS (CNN з нуля: ≈ 1 хв на епоху проти ≈ 5 хв на CPU), Kaggle GPU (timm, Perch); детермінізм і паритет — на CPU | Colab — запасний |
 | Кеш фіч | лог-мел `float16` `.npy` на вікно, ≈ 125 КБ; ~12 тис. вікон ≈ 1.5 ГБ | — |
 
 Конфіг кожного запуску — YAML у `ml/training/configs/`; логування в MLflow: конфіг, `config_hash` препроцесингу, git SHA, хеш маніфесту, метрики по епохах, чекпоінт, графіки ([ADR-0007](adr/0007-experiment-tracking-mlflow.md)). На Kaggle MLflow пише у файловий `mlruns/`, який потім імпортується в локальний сервер ([open-questions Q-08](open-questions.md)).

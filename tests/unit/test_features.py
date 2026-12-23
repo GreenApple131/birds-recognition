@@ -85,7 +85,8 @@ def test_logmel_equals_librosa(name: str, tolerance_db: float) -> None:
 def test_logmel_equals_librosa_after_an_mp3_round_trip(make_audio) -> None:
     signal = decode(make_audio("a.mp3", freq=3000, seconds=5.5))[:N]
     expected = librosa.power_to_db(librosa_mel(signal, 2.0), ref=1.0, amin=1e-10, top_db=80.0)
-    assert np.abs(extract(signal)[0, 0] - expected).max() <= 1e-3
+    # As for the chirp: float32 rounding far below the peak, 0.0015 dB on x86 and less on ARM
+    assert np.abs(extract(signal)[0, 0] - expected).max() <= 2e-3
 
 
 @pytest.mark.parametrize("name", SIGNALS)
@@ -169,9 +170,24 @@ def test_a_long_recording_gives_the_same_features_as_its_windows_one_by_one() ->
 
 
 def test_normalise_uses_the_statistics_from_the_config() -> None:
+    config = PreprocessingConfig(subtract_peak=False).with_normalisation(mean=-40.0, std=20.0)
+    features = torch.tensor([[-40.0, -20.0, -80.0]])
+    assert normalise(features, config).tolist() == [[0.0, 1.0, -2.0]]
+
+
+def test_a_quiet_window_and_its_louder_copy_give_the_same_model_input() -> None:
+    """Loudness tells the noise datasets from the bird recordings (risk R17)."""
     config = CONFIG.with_normalisation(mean=-40.0, std=20.0)
-    features = torch.tensor([-40.0, -20.0, -80.0])
-    assert normalise(features, config).tolist() == [0.0, 1.0, -2.0]
+    quiet = tone(3000, 0.01) + noise(0.0001)
+    both = normalise(torch.from_numpy(extract(quiet, 8 * quiet)), config)
+    assert both[0].max().item() == pytest.approx(2.0)  # the peak is 0 dB: (0 + 40) / 20
+    torch.testing.assert_close(both[0], both[1], atol=1e-4, rtol=0)
+
+
+def test_peak_subtraction_leaves_pcen_alone() -> None:
+    """PCEN already divides every band by its own running level."""
+    config = PreprocessingConfig(frontend="pcen").with_normalisation(mean=1.0, std=2.0)
+    assert normalise(torch.tensor([[3.0, 5.0]]), config).tolist() == [[1.0, 2.0]]
 
 
 def test_normalise_without_statistics_is_an_error() -> None:

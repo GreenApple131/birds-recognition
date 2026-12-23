@@ -17,11 +17,12 @@ pad_mode: constant
 frontend: logmel
 amin: 1.0e-10
 top_db: 80.0
+subtract_peak: true
 pcen_gain: 0.98
 pcen_bias: 2.0
 pcen_power: 0.5
 pcen_time_constant: 0.4
 pcen_eps: 1.0e-06
-norm_mean: -32.192
-norm_std: 17.5961
-norm_feature_hash: 9e36daca7faa5defbae88f1d719d8bf17098607180880e54d67931166949e8f5
+norm_mean: -46.8438
+norm_std: 17.1488
+norm_input_hash: be90b96942f6cd920930e75f7d1eac9f7892bc0901d350388c3a62cb4ebe9b6a

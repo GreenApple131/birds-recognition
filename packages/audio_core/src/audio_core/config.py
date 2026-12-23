@@ -10,7 +10,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-_NORMALISATION = {"norm_mean", "norm_std", "norm_feature_hash"}
+_STATISTICS = {"norm_mean", "norm_std", "norm_input_hash"}
 
 
 class PreprocessingConfig(BaseModel):
@@ -40,6 +40,9 @@ class PreprocessingConfig(BaseModel):
     # Frontend "logmel": power to decibels
     amin: float = Field(default=1e-10, gt=0)
     top_db: float = Field(default=80.0, gt=0)
+    # Loudness of a window tells which dataset it came from, not which bird sings (risk R17).
+    # Applied by normalise(), after the feature cache.
+    subtract_peak: bool = True
 
     # Frontend "pcen" (D4)
     pcen_gain: float = Field(default=0.98, ge=0)
@@ -48,10 +51,10 @@ class PreprocessingConfig(BaseModel):
     pcen_time_constant: float = Field(default=0.4, gt=0)
     pcen_eps: float = Field(default=1e-6, gt=0)
 
-    # Statistics of the training split and the features they belong to; None until computed
+    # Statistics of the training split and the input they were fitted on; None until computed
     norm_mean: float | None = None
     norm_std: float | None = Field(default=None, gt=0)
-    norm_feature_hash: str | None = None
+    norm_input_hash: str | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -63,8 +66,8 @@ class PreprocessingConfig(BaseModel):
             raise ValueError("hop_s must not exceed window_s: audio in the gaps would be skipped")
         if (self.norm_mean is None) != (self.norm_std is None):
             raise ValueError("norm_mean and norm_std must be set together")
-        expected = None if self.norm_mean is None else self.feature_hash
-        if self.norm_feature_hash != expected:
+        expected = None if self.norm_mean is None else self._input_hash
+        if self.norm_input_hash != expected:
             raise ValueError("the normalisation statistics were fitted on other features")
         return self
 
@@ -89,10 +92,15 @@ class PreprocessingConfig(BaseModel):
     @property
     def feature_hash(self) -> str:
         """Identity of the features before normalisation: the key of the feature cache."""
-        return _sha256(self.model_dump(mode="json", exclude=_NORMALISATION))
+        return _sha256(self.model_dump(mode="json", exclude=_STATISTICS | {"subtract_peak"}))
+
+    @property
+    def _input_hash(self) -> str:
+        """Identity of the values that the statistics describe."""
+        return _sha256(self.model_dump(mode="json", exclude=_STATISTICS))
 
     def with_normalisation(self, *, mean: float, std: float) -> Self:
-        statistics = {"norm_mean": mean, "norm_std": std, "norm_feature_hash": self.feature_hash}
+        statistics = {"norm_mean": mean, "norm_std": std, "norm_input_hash": self._input_hash}
         return self.model_validate(self.model_dump() | statistics)
 
 

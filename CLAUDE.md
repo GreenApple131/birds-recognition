@@ -49,7 +49,7 @@
 
 | Задача | Стан | Примітки |
 |---|---|---|
-| Документація | ✅ | 25 файлів у `docs/`, посилання/якорі перевірені скриптом |
+| Документація | ✅ | 26 файлів у `docs/`, посилання/якорі перевірені скриптом |
 | **P0-T1** Ініціалізація репо і uv workspace | ✅ | Скелет тек з `.gitkeep`, 5 пакетів, `tests/unit/test_workspace.py` (6 тестів зелені на Linux), `.gitignore` перевірено `git check-ignore` |
 | **P0-T2** Лінтери, типи, pre-commit | ✅ | ruff 0.17 + mypy 2.4 + pre-commit 4.7 (dev-група, версії з `uv.lock`); локальні хуки `uv run`; заборона аудіо/ML-артефактів (`language: fail`); `Makefile`: `lint`/`format`/`test`/`hooks`/`pre-commit`. Після клонування — `make install` (ставить git-хуки) |
 | **P0-T3** Docker-образи і compose | ✅ | `infra/docker/Dockerfile` (цілі `api`/`worker`), `infra/compose/compose.yml` (default + профілі `ml`, `obs`); `make up` → усе healthy за ~10 с; `/health` 200; heartbeat beat→Redis→worker кожні 30 с; 16 юніт + 4 інтеграційні тести (`make test-integration`). Креди в compose — dev-дефолти `${VAR:-...}` (у P0-T4 перенесено в `.env`) |
@@ -65,7 +65,8 @@
 | **P2-T6** Відбір вікон | ✅ | S1: 94 % на слух (47/50, оцінка автора), 88 % на 15 розмічених записах (`ml/reports/weak_labels.md`) |
 | **P2-T7** Кеш фіч | ✅ | `feature_cache`: 14 339 вікон, 1.84 ГБ, ~5 хв; `open_cache` перевіряє відбиток даних і параметрів |
 | **P3-T1** Dataset | ✅ | `birdsound_ml.training.dataset`: `CachedWindowDataset`, `balanced_sampler` |
-| P3-T2 `BirdCNN` | ⏸ | **СТОП: автор просив поговорити перед CNN.** Теми: Q-28 (гучність вікна, R17), архітектура, push. Не починати без розмови |
+| **P3-T2** `BirdCNN` | ✅ | `training/{model,loss,overfit}.py`; overfit на 64 вікнах: loss < 0.01 за 266 кроків (`python -m birdsound_ml.training.overfit`, ~2 хв на MPS); Q-28 вирішено: `subtract_peak`; пояснення для автора — `docs/12-how-the-model-works.md` (**оновлювати разом із моделлю**) |
+| P3-T3 Цикл навчання, MLflow | ⏭ | Вчити на MPS (рішення автора), детермінізм — на CPU; MLflow потребує Docker Desktop (`make up-ml`) |
 
 **Git-процес:** коміт задачі — у `main` локально; push — лише з дозволу автора. Зміни, які треба перевірити в CI (як P0-T5), — гілка + PR; PR відкриває і мерджить автор (`gh` немає, стан CI — через публічний API).
 
@@ -80,7 +81,7 @@ uv python install 3.13
 git clone <repo-url> && cd birds-recognition
 uv sync
 make install             # uv sync + pre-commit install
-make lint && make test   # очікується: 250+ passed
+make lint && make test   # очікується: 240+ passed
 cp .env.example .env     # без нього make up підкаже те саме
 make up && make test-integration   # Docker Desktop має бути запущений; 4 passed
 
@@ -117,3 +118,5 @@ uv run python -m birdsound_ml.data.feature_cache    # ~5 хв, 1.8 ГБ
 - **Пам'ять (16 ГБ):** 6 процесів по 1.1 ГБ забили swap і диск. Кеш — 4 процеси; `FeatureExtractor` рахує порціями по 8 вікон. Не запускати важкі задачі паралельно; Docker Desktop зупинений, поки не потрібен.
 - **ffmpeg:** не `-ac 1` (різна гучність float/int), не `-t` для ліміту (вірить міткам часу) — див. `audio_core/io.py` і ADR-0010.
 - **Графіки в git — лише із записів без ND-ліцензії** (репо публічне), автори — `ml/reports/figure_credits.md`.
+- **CI без токена:** журнали недоступні, але впалі тести видно як анотації: `https://api.github.com/repos/GreenApple131/birds-recognition/check-runs/<job_id>/annotations` (плагін `pytest-github-actions-annotate-failures`). float32 на x86 округлює інакше, ніж на ARM: допуски паритету — з запасом.
+- **Кеш фіч** зберігає лог-мел **до** віднімання піка; статистику `norm_*` рахує `open_cache` під поточний конфіг. Зміна `subtract_peak` не потребує перебудови, але в `preprocessing.yaml` треба скинути `norm_*` у null.

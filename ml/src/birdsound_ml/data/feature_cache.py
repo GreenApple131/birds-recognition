@@ -7,9 +7,10 @@ Layout: ``ml/data/cache/<feature hash>-<strategy>/``
     index.parquet                        one row per window
     meta.json                            what it was built from
 
-The build fits the normalisation statistics on its train windows and keeps them in the cache
-(``FeatureCache.config``), so features and statistics cannot come apart. For the default
-strategy they are also written to ``ml/configs/preprocessing.yaml``.
+The index keeps the peak, mean and mean square of every window. The normalisation statistics
+(``FeatureCache.config``) are computed from them for the config in use, so features and
+statistics cannot come apart. For the default strategy the build also writes them to
+``ml/configs/preprocessing.yaml``.
 """
 
 import argparse
@@ -127,7 +128,6 @@ def build_cache(
         raise RuntimeError(f"{len(failed)} of {len(jobs)} recordings cannot be decoded")
 
     index = pd.DataFrame(rows).assign(feature_hash=config.feature_hash, strategy=strategy)
-    fitted = fit_normalisation(index, config)
     index.to_parquet(building / "index.parquet", index=False)
     meta = {
         "fingerprint": _fingerprint(jobs, config, strategy),
@@ -136,12 +136,11 @@ def build_cache(
         "windows": len(index),
         "skipped": failed,
         "ffmpeg": _ffmpeg_version(),
-        "config": fitted.model_dump(mode="json"),
     }
     (building / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     shutil.rmtree(final, ignore_errors=True)
     building.rename(final)
-    return FeatureCache(final, index, fitted)
+    return FeatureCache(final, index, fit_normalisation(index, config))
 
 
 def open_cache(
@@ -162,11 +161,8 @@ def open_cache(
     meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
     if meta["fingerprint"] != _fingerprint(_jobs(birds, noise, species), config, strategy):
         raise CacheMismatchError(f"{directory.name} is stale: data or parameters have changed")
-    return FeatureCache(
-        directory,
-        pd.read_parquet(directory / "index.parquet"),
-        PreprocessingConfig.model_validate(meta["config"]),
-    )
+    index = pd.read_parquet(directory / "index.parquet")
+    return FeatureCache(directory, index, fit_normalisation(index, config))
 
 
 def _fingerprint(jobs: Sequence[_Job], config: PreprocessingConfig, strategy: str) -> str:
@@ -192,8 +188,14 @@ def index_hash(index: pd.DataFrame) -> str:
 def fit_normalisation(index: pd.DataFrame, config: PreprocessingConfig) -> PreprocessingConfig:
     """Global mean and std over the train split. Val and test must not influence them."""
     train = index[index["split"] == "train"]
-    mean = float(train["mean"].mean())
-    variance = float(train["mean_square"].mean()) - mean**2
+    window_mean, mean_square = train["mean"], train["mean_square"]
+    if config.frontend == "logmel" and config.subtract_peak:
+        peak = train["peak"]
+        # E[(x - p)^2] = E[x^2] - 2p E[x] + p^2, so the files need not be read again
+        mean_square = mean_square - 2 * peak * window_mean + peak**2
+        window_mean = window_mean - peak
+    mean = float(window_mean.mean())
+    variance = float(mean_square.mean()) - mean**2
     return config.with_normalisation(mean=round(mean, 4), std=round(variance**0.5, 4))
 
 
@@ -269,6 +271,7 @@ def _process(job: _Job, *, config: PreprocessingConfig, strategy: str, directory
                 "labels": list(job.labels),
                 "secondary": list(job.secondary),
                 "split": job.split,
+                "peak": float(exact.max()),
                 "mean": float(exact.mean()),
                 "mean_square": float((exact**2).mean()),
                 "sha256": hashlib.sha256(feature.tobytes()).hexdigest(),

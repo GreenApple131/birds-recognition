@@ -11,7 +11,8 @@ def test_hash_survives_a_restart() -> None:
 
     If this fails, a default changed: every cached feature and trained model is now stale.
     """
-    assert PreprocessingConfig().config_hash.startswith("40f29faa30c180d3")
+    assert PreprocessingConfig().config_hash.startswith("4a11113179d75558")
+    assert PreprocessingConfig().feature_hash.startswith("9e36daca7faa5def")
 
 
 def test_hash_ignores_key_order_and_number_spelling() -> None:
@@ -36,6 +37,13 @@ def test_normalisation_changes_the_model_hash_but_keeps_the_feature_cache_valid(
     assert (fitted.norm_mean, fitted.norm_std) == (-40.0, 15.0)
     assert fitted.config_hash != base.config_hash
     assert fitted.feature_hash == base.feature_hash
+
+
+def test_peak_subtraction_changes_the_model_hash_but_keeps_the_feature_cache_valid() -> None:
+    """It is applied when a window is read, so both variants can train from one cache."""
+    base, other = PreprocessingConfig(), PreprocessingConfig(subtract_peak=False)
+    assert other.config_hash != base.config_hash
+    assert other.feature_hash == base.feature_hash
 
 
 def test_json_round_trip_keeps_the_hash() -> None:
@@ -71,6 +79,12 @@ def test_statistics_of_other_features_are_rejected() -> None:
     fitted = PreprocessingConfig().with_normalisation(mean=-40.0, std=15.0)
     with pytest.raises(ValidationError, match="fitted on other features"):
         PreprocessingConfig.model_validate(fitted.model_dump() | {"frontend": "pcen"})
+
+
+def test_statistics_fitted_after_peak_subtraction_are_rejected_without_it() -> None:
+    fitted = PreprocessingConfig().with_normalisation(mean=-50.0, std=15.0)
+    with pytest.raises(ValidationError, match="fitted on other features"):
+        PreprocessingConfig.model_validate(fitted.model_dump() | {"subtract_peak": False})
 
 
 def test_zero_std_is_rejected() -> None:
