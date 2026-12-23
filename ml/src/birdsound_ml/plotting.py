@@ -8,6 +8,7 @@ import numpy.typing as npt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.image import AxesImage
+from PIL import Image
 
 from audio_core.config import PreprocessingConfig
 from birdsound_ml.data.window_selection import mel_centres_hz
@@ -51,10 +52,14 @@ def use_style() -> None:
     )
 
 
-def save(figure: Figure, name: str) -> Path:
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    path = FIGURES_DIR / f"{name}.png"
-    figure.savefig(path)
+def save(figure: Figure, name: str, *, dpi: int = 110, directory: Path = FIGURES_DIR) -> Path:
+    """Write a PNG with a palette of 256 colours: a third of the size, and git keeps it all."""
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{name}.png"
+    figure.savefig(path, dpi=dpi)
+    with Image.open(path) as image:
+        small = image.convert("RGB").quantize(256)
+    small.save(path, optimize=True)
     return path
 
 

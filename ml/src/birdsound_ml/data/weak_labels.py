@@ -114,7 +114,7 @@ def score_annotated(config: PreprocessingConfig) -> pd.DataFrame:
     rows = []
     try:
         for record, latin, annotations in annotated_recordings():
-            path = ANNOTATED_DIR / f"XC{record['id']}"
+            path = ANNOTATED_DIR / f"XC{int(record['id'])}"
             if not path.exists():
                 downloader.fetch(record["file"], path)
             _, chosen = choose_all(decode(path), config)

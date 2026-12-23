@@ -1,7 +1,7 @@
 # Developer entry points. `make` (no target) lists them.
 .DEFAULT_GOAL := help
 .PHONY: help install hooks lint format test test-integration pre-commit \
-	build up up-ml up-obs down ps logs
+	nb build up up-ml up-obs down ps logs
 
 UV := uv run
 # --env-file: .env sits in the repo root, while compose would look for it next to compose.yml.
@@ -11,6 +11,7 @@ COMPOSE_ALL := $(COMPOSE) --profile ml --profile obs
 # DoD of P0-T3: every service healthy within 2 minutes (one-shot jobs: exited with 0).
 UP := up --detach --build --wait --wait-timeout 120
 S ?=
+NB ?=
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -36,6 +37,12 @@ test: ## Run unit tests (integration/e2e need docker compose)
 
 test-integration: ## Run integration tests against the running stack (make up first)
 	$(UV) pytest -m integration
+
+# Runs a clean kernel from top to bottom. The .ipynb stays without outputs (nbstripout); the
+# rendered page goes to ml/reports/NB.html (gitignored: it embeds images), figures next to it.
+nb: ## Execute a notebook and render it to HTML: make nb NB=01_eda
+	@test -n "$(NB)" || { echo "usage: make nb NB=01_eda" >&2; exit 1; }
+	$(UV) jupyter nbconvert --execute --to html --output-dir ml/reports ml/notebooks/$(NB).ipynb
 
 pre-commit: ## Run all pre-commit hooks on all tracked files
 	$(UV) pre-commit run --all-files

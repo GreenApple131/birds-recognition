@@ -17,6 +17,7 @@ ml/data/interim/
 ml/data/audio/
 ml/data/cache/
 ml/data/tmp/
+ml/reports/*.html
 mlruns/
 mlartifacts/
 *.onnx
