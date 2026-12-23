@@ -50,6 +50,19 @@ def librosa_mel(signal: np.ndarray, power: float) -> np.ndarray:
     )
 
 
+def assert_equal_decibels(actual: np.ndarray, expected: np.ndarray) -> None:
+    """Within 0.001 dB near the peak, up to 0.011 dB at 80 dB below it.
+
+    The error of a float32 FFT is a fixed share (~1e-7) of the largest amplitude, so relative
+    to a quiet bin it grows by 10 with every 20 dB. How much of it shows depends on the CPU:
+    machines of one CI pool gave 0.0015 and 0.0024 dB for the same signal.
+    """
+    below_peak = expected.max() - expected
+    tolerance = 1e-3 + 1e-6 * 10 ** (below_peak / 20)
+    excess = np.abs(actual - expected) - tolerance
+    assert excess.max() <= 0
+
+
 # --- Shape and parity with librosa ---
 
 
@@ -70,23 +83,17 @@ SIGNALS: dict[str, Callable[[], np.ndarray]] = {
 }
 
 
-@pytest.mark.parametrize(
-    ("name", "tolerance_db"),
-    # The rest is float32 rounding in torch's FFT and filterbank: it shows in bins far below
-    # the peak, and a chirp has the most of them. 0.002 dB is ~1e-4 of the features' std.
-    [("tone", 1e-3), ("noise", 1e-3), ("chirp", 2e-3)],
-)
-def test_logmel_equals_librosa(name: str, tolerance_db: float) -> None:
+@pytest.mark.parametrize("name", SIGNALS)
+def test_logmel_equals_librosa(name: str) -> None:
     signal = SIGNALS[name]()
     expected = librosa.power_to_db(librosa_mel(signal, 2.0), ref=1.0, amin=1e-10, top_db=80.0)
-    assert np.abs(extract(signal)[0, 0] - expected).max() <= tolerance_db
+    assert_equal_decibels(extract(signal)[0, 0], expected)
 
 
 def test_logmel_equals_librosa_after_an_mp3_round_trip(make_audio) -> None:
     signal = decode(make_audio("a.mp3", freq=3000, seconds=5.5))[:N]
     expected = librosa.power_to_db(librosa_mel(signal, 2.0), ref=1.0, amin=1e-10, top_db=80.0)
-    # As for the chirp: float32 rounding far below the peak, 0.0015 dB on x86 and less on ARM
-    assert np.abs(extract(signal)[0, 0] - expected).max() <= 2e-3
+    assert_equal_decibels(extract(signal)[0, 0], expected)
 
 
 @pytest.mark.parametrize("name", SIGNALS)
