@@ -2,6 +2,7 @@
 
 import subprocess
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -112,6 +113,21 @@ def test_recording_over_the_limit_is_rejected(make_audio) -> None:
     with pytest.raises(AudioTooLong):
         decode(path, max_duration_s=2.0)
     assert len(decode(path, max_duration_s=3.0)) == 96_000
+
+
+def test_limit_counts_samples_not_the_timestamps_in_the_file(tmp_path: Path) -> None:
+    """Timestamps are part of the upload: here every packet claims to start at zero."""
+    path = tmp_path / "frozen_clock.mkv"
+    command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=30"]
+    command += ["-af", "asetpts=0", "-c:a", "pcm_s16le", str(path)]
+    subprocess.run(command, check=True)
+    with pytest.raises(AudioTooLong):
+        decode(path, max_duration_s=2.0)
+    # The point is memory: ffmpeg must stop at the limit, not hand over everything first
+    with patch("audio_core.io.np.frombuffer", wraps=np.frombuffer) as read:
+        with pytest.raises(AudioTooLong):
+            decode(path, max_duration_s=2.0)
+        assert len(read.call_args.args[0]) <= 3 * 32_000 * 4
 
 
 def test_hung_decoder_is_killed(make_audio) -> None:
