@@ -51,14 +51,15 @@ def librosa_mel(signal: np.ndarray, power: float) -> np.ndarray:
 
 
 def assert_equal_decibels(actual: np.ndarray, expected: np.ndarray) -> None:
-    """Within 0.001 dB near the peak, up to 0.011 dB at 80 dB below it.
+    """Within 0.002 dB near the peak, up to 0.012 dB at 80 dB below it.
 
-    The error of a float32 FFT is a fixed share (~1e-7) of the largest amplitude, so relative
-    to a quiet bin it grows by 10 with every 20 dB. How much of it shows depends on the CPU:
-    machines of one CI pool gave 0.0015 and 0.0024 dB for the same signal.
+    Two float32 errors remain. Tiny weights at the edges of the mel filters are off by up to
+    0.14 %, whatever the level. The FFT error is a fixed share (~1e-7) of the largest
+    amplitude, so relative to a quiet bin it grows by 10 with every 20 dB, and it depends on
+    the CPU: machines of one CI pool gave 0.0015 and 0.0024 dB for the same signal.
     """
     below_peak = expected.max() - expected
-    tolerance = 1e-3 + 1e-6 * 10 ** (below_peak / 20)
+    tolerance = 2e-3 + 1e-6 * 10 ** (below_peak / 20)
     excess = np.abs(actual - expected) - tolerance
     assert excess.max() <= 0
 
