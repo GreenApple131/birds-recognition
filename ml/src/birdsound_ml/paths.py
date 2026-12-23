@@ -8,6 +8,7 @@ from pathlib import Path
 
 ML_ROOT = Path(__file__).resolve().parents[2]
 CONFIGS_DIR = ML_ROOT / "configs"
+REPORTS_DIR = ML_ROOT / "reports"  # generated reports and figures (committed)
 DATA_DIR = ML_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"  # untouched source responses (gitignored)
 INTERIM_DIR = DATA_DIR / "interim"  # derived, reproducible from raw (gitignored)

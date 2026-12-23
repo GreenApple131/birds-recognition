@@ -1,4 +1,4 @@
-"""Candidate species list (ml/configs/species_candidates.yaml)."""
+"""Species lists: candidates (ml/configs/species_candidates.yaml) and final (ml/data/species.yaml)."""
 
 import re
 from pathlib import Path
@@ -6,9 +6,10 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
-from birdsound_ml.paths import CONFIGS_DIR
+from birdsound_ml.paths import CONFIGS_DIR, DATA_DIR
 
 CANDIDATES_FILE = CONFIGS_DIR / "species_candidates.yaml"
+SPECIES_FILE = DATA_DIR / "species.yaml"
 
 
 class Species(BaseModel):
@@ -46,3 +47,8 @@ def load_candidates(path: Path = CANDIDATES_FILE) -> list[Species]:
     if len(codes) != len(set(codes)):
         raise ValueError(f"duplicate species codes in {path}")
     return species
+
+
+def load_species(path: Path = SPECIES_FILE) -> list[Species]:
+    """Final list; the position of a species is its index in the model output."""
+    return load_candidates(path)
