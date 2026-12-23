@@ -193,7 +193,7 @@ def _card(
 ) -> str:
     title = html.escape(names[row["species_code"]])
     credit = html.escape(row["attribution"])
-    kind = html.escape(row["vocalization_type"] or "")
+    kind = "" if pd.isna(row["vocalization_type"]) else html.escape(row["vocalization_type"])
     return f"""<article data-id="{source_id}" data-start="{start}">
 <h2>{title}</h2><p>{kind}</p>
 <img alt="Спектрограма вікна" src="data:image/png;base64,{_spectrogram_png(window, config)}">
