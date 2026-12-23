@@ -62,7 +62,7 @@
 | **P1-T5** Спліт | ✅ | `split` (`--check`); група — людина (`author_groups`), **заморожено** `TEST_SPLIT_HASH`, без дозволу автора не переробляти |
 | **P1-T6** EDA | ✅ | `make nb NB=01_eda`; прослуховування 5 записів на вид — за автором |
 | **P2-T1…T5, T8** DSP | ✅ | `audio_core`: `io`, `config`, `windows`, `features` (лог-мел, PCEN); torch лише в extra `audio-core[dsp]` (api без torch); `make nb NB=02_dsp_theory`, `ml/reports/gallery.png` |
-| **P2-T6** Відбір вікон | 🔄 | S1 за замовчуванням: 88 % на 15 розмічених записах; **чекає ручної оцінки автора** (`ml/reports/weak_labels.md`) |
+| **P2-T6** Відбір вікон | ✅ | S1: 94 % на слух (47/50, оцінка автора), 88 % на 15 розмічених записах (`ml/reports/weak_labels.md`) |
 | **P2-T7** Кеш фіч | ✅ | `feature_cache`: 14 339 вікон, 1.84 ГБ, ~5 хв; `open_cache` перевіряє відбиток даних і параметрів |
 | **P3-T1** Dataset | ✅ | `birdsound_ml.training.dataset`: `CachedWindowDataset`, `balanced_sampler` |
 | P3-T2 `BirdCNN` | ⏸ | **СТОП: автор просив поговорити перед CNN.** Теми: Q-28 (гучність вікна, R17), архітектура, push. Не починати без розмови |
