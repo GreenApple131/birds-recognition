@@ -40,11 +40,12 @@ class RecordingRow(BaseModel):
     license: str = Field(min_length=1)
     attribution: str = Field(min_length=1)
     url: str = Field(min_length=1)
-    file_url: str = Field(min_length=1)
+    file_url: str = Field(pattern=r"^https://xeno-canto\.org/\d+/download$")
     duration_s: float = Field(gt=0)
     size_bytes: int = Field(gt=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    local_path: str  # relative to ml/, POSIX separators
+    # Relative to ml/. The pattern keeps an edited manifest from naming files elsewhere.
+    local_path: str = Field(pattern=r"^data/audio/xc/[a-z]+_[a-z]+/XC\d+\.mp3$")
     split: Split | None = None
 
 
@@ -63,11 +64,11 @@ class NoiseRow(BaseModel):
     license_url: str = Field(min_length=1)
     license: str = Field(min_length=1)
     attribution: str = Field(min_length=1)
-    url: str = Field(min_length=1)
+    url: str = Field(pattern=r"^https://(archive\.org|raw\.githubusercontent\.com)/")
     duration_s: float = Field(gt=0)
     size_bytes: int = Field(gt=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    local_path: str
+    local_path: str = Field(pattern=r"^data/audio/noise/(ff1010bird|esc50)/[A-Za-z0-9-]+\.wav$")
     split: Split | None = None
 
 

@@ -1,7 +1,9 @@
 """P1-T3: selection, resumable verified downloads, manifest schema. No network."""
 
 import hashlib
+from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx2
@@ -10,7 +12,13 @@ import pytest
 
 from birdsound_ml.data import download_audio, manifest
 from birdsound_ml.data.download_audio import Ledger, author_key, download_species, ranked_candidates
-from birdsound_ml.data.downloader import DiskFullError, Downloader, DownloadError, sha256_file
+from birdsound_ml.data.downloader import (
+    CHUNK,
+    DiskFullError,
+    Downloader,
+    DownloadError,
+    sha256_file,
+)
 from birdsound_ml.data.manifest import ManifestError, validate_manifest
 from birdsound_ml.data.xc_client import RetryPolicy
 
@@ -76,6 +84,25 @@ def test_corrupted_file_is_downloaded_again(tmp_path: Path) -> None:
 
     assert result.fetched
     assert sha256_file(dest) == good
+
+
+def test_file_that_changed_at_the_source_never_gets_the_final_name(tmp_path: Path) -> None:
+    downloader = make_downloader(FileServer({"/1/download": b"something else"}))
+    dest = tmp_path / "XC1.mp3"
+    with pytest.raises(DownloadError, match="sha256"):
+        downloader.fetch(URL, dest, sha256(CONTENT).hexdigest())
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_download_stops_when_the_disk_fills_up_midway(tmp_path: Path, monkeypatch) -> None:
+    free = iter([10**10, 10**10, 0])
+    monkeypatch.setattr(
+        "birdsound_ml.data.downloader.shutil.disk_usage",
+        lambda _: SimpleNamespace(free=next(free)),
+    )
+    server = FileServer({"/1/download": b"x" * (3 * CHUNK)})
+    with pytest.raises(DiskFullError):
+        make_downloader(server, min_free_bytes=1).fetch(URL, tmp_path / "XC1.mp3")
 
 
 def test_partial_file_is_resumed(tmp_path: Path) -> None:
@@ -203,7 +230,15 @@ def manifest_frame(**overrides: Any) -> pd.DataFrame:
 def test_manifest_schema() -> None:
     validate_manifest(manifest_frame())
     validate_manifest(manifest_frame(lat=float("nan")))
-    for bad in ({"license_url": ""}, {"attribution": ""}, {"sha256": "abc"}, {"split": "dev"}):
+    for bad in (
+        {"local_path": "data/audio/xc/parus_major/../../../../.zshrc"},
+        {"local_path": "/etc/passwd"},
+        {"file_url": "http://127.0.0.1/1/download"},
+        {"license_url": ""},
+        {"attribution": ""},
+        {"sha256": "abc"},
+        {"split": "dev"},
+    ):
         with pytest.raises(ManifestError):
             validate_manifest(manifest_frame(**bad))
     with pytest.raises(ManifestError, match="duplicate"):

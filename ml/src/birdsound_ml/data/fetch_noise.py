@@ -23,7 +23,7 @@ from pathlib import Path
 import pandas as pd
 
 from birdsound_common.settings import load_settings
-from birdsound_ml.data.downloader import Downloader, sha256_file
+from birdsound_ml.data.downloader import Downloader, DownloadError, sha256_file
 from birdsound_ml.data.manifest import (
     NOISE_COLUMNS,
     NOISE_MANIFEST,
@@ -151,11 +151,14 @@ class NoiseFetcher:
             return sha256_file(dest), dest.stat().st_size
         archive = self._open_archive()
         data = archive.read(self._member_of[url.split("#")[1]])
+        actual = hashlib.sha256(data).hexdigest()
+        if expected_sha256 and actual != expected_sha256:
+            raise DownloadError(f"{dest.name} changed at the source: sha256 differs")
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(dest.name + ".part")
         tmp.write_bytes(data)
         os.replace(tmp, dest)
-        return hashlib.sha256(data).hexdigest(), len(data)
+        return actual, len(data)
 
 
 def fetch_all(df: pd.DataFrame, fetcher: Callable[..., tuple[str, int]]) -> pd.DataFrame:
@@ -183,9 +186,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if NOISE_MANIFEST.exists() and not args.reselect:
             df = load_noise()
-            changed = fetch_all(df, fetcher)["sha256"] != df["sha256"]
-            logger.info("%d clips checked, %d differ from the manifest", len(df), changed.sum())
-            return int(changed.any())
+            fetch_all(df, fetcher)  # raises if a clip cannot match the manifest
+            logger.info("%d clips match the manifest", len(df))
+            return 0
         ff_labels, esc_meta = read_labels(downloader)
         df = pd.concat(
             [

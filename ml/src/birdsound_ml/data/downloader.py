@@ -90,8 +90,12 @@ class Downloader:
         dest.parent.mkdir(parents=True, exist_ok=True)
         part = dest.with_name(dest.name + ".part")
         self._retrying(dest.name, dest.parent, lambda: self._stream(url, part))
+        actual = sha256_file(part)
+        if expected_sha256 and actual != expected_sha256:
+            part.unlink()
+            raise DownloadError(f"{dest.name} changed at the source: sha256 differs")
         os.replace(part, dest)
-        return Downloaded(sha256_file(dest), dest.stat().st_size, fetched=True)
+        return Downloaded(actual, dest.stat().st_size, fetched=True)
 
     def get_range(self, url: str, start: int, end: int) -> bytes:
         """Bytes ``start..end`` (inclusive) of a remote file, see remote_zip."""
@@ -126,8 +130,8 @@ class Downloader:
 
     def _retrying[T](self, name: str, target_dir: Path | None, action: Callable[[], T]) -> T:
         for attempt in range(1, self._retry.max_attempts + 1):
-            if target_dir and shutil.disk_usage(target_dir).free < self._min_free:
-                raise DiskFullError(f"less than {self._min_free / 1e9:.0f} GB free")
+            if target_dir:
+                self._require_space(target_dir)
             with self._lock:
                 self._limiter.wait()
                 self.requests_made += 1
@@ -159,7 +163,12 @@ class Downloader:
             mode = "ab" if response.status_code == 206 else "wb"
             with part.open(mode) as f:
                 for chunk in response.iter_bytes(CHUNK):
+                    self._require_space(part.parent)
                     f.write(chunk)
+
+    def _require_space(self, directory: Path) -> None:
+        if shutil.disk_usage(directory).free < self._min_free:
+            raise DiskFullError(f"less than {self._min_free / 1e9:.0f} GB free")
 
 
 class _TransientError(Exception):

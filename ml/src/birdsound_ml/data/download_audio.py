@@ -171,12 +171,9 @@ def sync(df: pd.DataFrame, downloader: Downloader) -> int:
     def fetch(row: tuple[str, str, str, str]) -> bool:
         source_id, url, path, sha256 = row
         try:
-            result = downloader.fetch(url, audio_path(path), sha256)
+            downloader.fetch(url, audio_path(path), sha256)
         except DownloadError as e:
-            logger.error("%s", e)
-            return False
-        if result.sha256 != sha256:
-            logger.error("%s changed at the source: sha256 differs from the manifest", source_id)
+            logger.error("%s: %s", source_id, e)
             return False
         return True
 
