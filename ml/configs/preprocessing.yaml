@@ -1,0 +1,27 @@
+# Preprocessing of the training runs (audio_core.PreprocessingConfig, every parameter).
+# norm_*: statistics of the train split, written by birdsound_ml.data.feature_cache.
+# After changing a feature parameter set all three to null and rebuild the cache.
+sample_rate: 32000
+window_s: 5.0
+hop_s: 2.5
+min_tail_s: 1.0
+n_fft: 2048
+win_length: 2048
+hop_length: 320
+n_mels: 128
+fmin: 150.0
+fmax: 14000.0
+mel_scale: slaney
+mel_norm: slaney
+pad_mode: constant
+frontend: logmel
+amin: 1.0e-10
+top_db: 80.0
+pcen_gain: 0.98
+pcen_bias: 2.0
+pcen_power: 0.5
+pcen_time_constant: 0.4
+pcen_eps: 1.0e-06
+norm_mean: -32.192
+norm_std: 17.5961
+norm_feature_hash: 9e36daca7faa5defbae88f1d719d8bf17098607180880e54d67931166949e8f5
