@@ -12,6 +12,7 @@ import logging
 import math
 import random
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -33,7 +34,8 @@ from birdsound_ml.training.provenance import provenance
 
 logger = logging.getLogger(__name__)
 
-type Batches = DataLoader[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]
+type Batch = tuple[torch.Tensor, torch.Tensor, torch.Tensor]
+type Batches = DataLoader[Batch]
 
 
 @dataclass(frozen=True)
@@ -169,7 +171,7 @@ def batches(dataset: CachedWindowDataset, batch_size: int) -> Batches:
 
 @torch.inference_mode()
 def predict(
-    model: torch.nn.Module, loader: Batches, objective: Objective, device: str
+    model: torch.nn.Module, loader: Iterable[Batch], objective: Objective, device: str
 ) -> Predictions:
     model.eval()
     logits, targets, masks = [], [], []
