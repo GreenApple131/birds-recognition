@@ -23,6 +23,7 @@ from birdsound_ml.training.config import TrainConfig, load_train_config
 logger = logging.getLogger(__name__)
 
 TABLE = REPORTS_DIR / "experiments.csv"
+EVALUATION_LIMIT_S = 1800  # it takes minutes; one that hangs must not stop the night in silence
 MIN_FREE_BYTES = 3_000_000_000  # swap grows on the same disk
 
 
@@ -75,7 +76,8 @@ def _run(config_path: Path) -> None:
     train = [*python, "birdsound_ml.training.train", str(config_path), "--no-mlflow"]
     subprocess.run(train, check=True)
     (run_dir,) = set(RUNS_DIR.glob(f"{config.name}-*")) - before
-    subprocess.run([*python, "birdsound_ml.training.sweep", "--evaluate", str(run_dir)], check=True)
+    evaluate = [*python, "birdsound_ml.training.sweep", "--evaluate", str(run_dir)]
+    subprocess.run(evaluate, check=True, timeout=EVALUATION_LIMIT_S)
 
 
 def main(argv: list[str] | None = None) -> int:

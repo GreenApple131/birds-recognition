@@ -1,5 +1,8 @@
 """Evaluation: every metric against numbers worked out by hand or by scikit-learn."""
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -7,6 +10,7 @@ import pandas as pd
 import pytest
 import torch
 from sklearn.metrics import f1_score, precision_recall_fscore_support
+from torch.utils.data import Dataset
 
 from audio_core.config import PreprocessingConfig
 from audio_core.features import FeatureExtractor, normalise
@@ -14,7 +18,7 @@ from audio_core.io import decode
 from audio_core.postprocess import PostprocessConfig, smooth
 from audio_core.windows import make_windows
 from birdsound_ml.data.feature_cache import Recording
-from birdsound_ml.evaluation.inference import predict_recordings
+from birdsound_ml.evaluation.inference import predict_recordings, recording_loader
 from birdsound_ml.evaluation.metrics import (
     calibration,
     confusion_matrix,
@@ -157,3 +161,25 @@ def test_recordings_go_through_the_same_steps_as_in_the_service(make_audio) -> N
     best = smooth(expected, PostprocessConfig().smoothing_windows).max(axis=0)
     np.testing.assert_allclose(result.probabilities[0], best, rtol=1e-5)
     assert isinstance(result.windows, pd.DataFrame)
+
+
+class _Helpers(Dataset[int]):
+    """How many helper processes of torch the worker has when it is asked for its first item."""
+
+    def __len__(self) -> int:
+        return 1
+
+    def __getitem__(self, _: int) -> int:
+        command = ["pgrep", "-P", str(os.getpid()), "torch_shm"]
+        found = subprocess.run(command, capture_output=True, text=True, check=False)
+        return len(found.stdout.split())
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS has the helper process")
+def test_the_helper_of_torch_starts_before_the_first_ffmpeg(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Started together with an ffmpeg, it made an evaluation hang forever."""
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2]))  # the worker imports this file
+    loader = recording_loader(_Helpers(), workers=1)
+    assert list(loader) == [1]

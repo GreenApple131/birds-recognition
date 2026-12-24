@@ -59,6 +59,23 @@ class _RecordingWindows(Dataset[_Item]):
         return normalise(features, self._config), peaks, torch.from_numpy(starts)
 
 
+def recording_loader[T](recordings: Dataset[T], workers: int) -> DataLoader[T]:
+    return DataLoader(
+        recordings, batch_size=None, num_workers=workers, worker_init_fn=_start_sharing
+    )
+
+
+def _start_sharing(_worker: int) -> None:
+    """Let a worker start the helper process of torch before its first ffmpeg.
+
+    On macOS torch hands tensors over through ``torch_shm_manager``, which it starts with the
+    first tensor, in a thread of its own. If ffmpeg starts at the same moment, the helper can
+    inherit the pipe on which Python waits for ffmpeg to start, and keeps it open: the worker
+    then waits forever, and the time limit of ``decode`` has not begun yet.
+    """
+    torch.zeros(1).share_memory_()
+
+
 @torch.inference_mode()
 def predict_recordings(
     model: torch.nn.Module,
@@ -72,7 +89,7 @@ def predict_recordings(
     postprocess: PostprocessConfig = PostprocessConfig(),  # noqa: B008 - immutable
 ) -> RecordingPredictions:
     model = model.to(device).eval()
-    loader = DataLoader(_RecordingWindows(recordings, config), batch_size=None, num_workers=workers)
+    loader = recording_loader(_RecordingWindows(recordings, config), workers)
     per_recording: list[Array] = []
     starts: list[Array] = []
     for features, peaks, start in loader:
