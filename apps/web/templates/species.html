@@ -3,5 +3,21 @@
 {% block main %}
 <h1>{{ species.name_uk }}</h1>
 <p class="names"><i lang="la">{{ species.latin_name }}</i> · <span lang="en">{{ species.name_en }}</span></p>
+{% if species.description_uk %}
+<p class="lead">{{ species.description_uk }}</p>
+{% if species.description_source %}<p class="hint">Джерело: {{ species.description_source }}</p>{% endif %}
+{% endif %}
+<section class="card example">
+  <h2>Як звучить</h2>
+  {% if species.example %}
+  {% set example = species.example %}
+  <audio controls preload="none" src="{{ example.audio_url }}"></audio>
+  {% include "fragments/attribution.html" %}
+  {% else %}
+  <p>Послухайте на
+    <a href="https://xeno-canto.org/species/{{ species.latin_name | replace(' ', '-') }}">xeno-canto</a>:
+    там тисячі записів від любителів птахів з усього світу.</p>
+  {% endif %}
+</section>
 <p><a href="/species">Усі види</a></p>
 {% endblock %}

@@ -5,12 +5,14 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
 from birdsound_api.services import Services
-from birdsound_db.models import Analysis, AnalysisStatus, Recording
+from birdsound_db.models import Analysis, AnalysisStatus, Recording, Species
+from birdsound_ml.data.publish_examples import publish
 from birdsound_ml.data.species import load_species
 from birdsound_worker.analysis import run_analysis
 from birdsound_worker.runtime import Runtime
@@ -143,6 +145,44 @@ def test_species_pages(client: TestClient) -> None:
         assert page.status_code == 200
         assert species.latin in page.text
     assert client.get("/species", headers=BROWSER).text.count("<li ") == 15
+
+
+def test_example_is_shown_only_with_its_whole_attribution(
+    client: TestClient, services: Services, make_audio: Callable[..., Path], tmp_path: Path
+) -> None:
+    address = "/species/turdus_merula"
+    assert "<audio" not in client.get(address, headers=BROWSER).text
+    make_audio("a.mp3")
+    row = {
+        "species_code": "turdus_merula",
+        "source_id": "XC1",
+        "local_path": str(tmp_path / "a.mp3"),
+        "url": "https://xeno-canto.org/1",
+        "recordist": "Ada <b>",
+        "license": "CC BY-NC-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    }
+    with services.sessions.begin() as db:
+        publish(pd.DataFrame([row]), db, services.media)
+
+    page = client.get(address, headers=BROWSER).text
+    for part in ("<audio", "XC1", "Ada &lt;b&gt;", row["license"], row["license_url"], row["url"]):
+        assert part in page
+    example = client.get(f"/api/v1{address}").json()["example"]
+    assert (example["recordist"], example["license_name"]) == (row["recordist"], row["license"])
+
+    with services.sessions.begin() as db:
+        db.execute(update(Species).values(example_recordist=None))
+    assert "<audio" not in client.get(address, headers=BROWSER).text
+    services.media.delete_prefix("species/turdus_merula/")
+
+
+def test_species_api(client: TestClient) -> None:
+    answer = client.get("/api/v1/species")
+    assert len(answer.json()) == 15
+    assert answer.headers["cache-control"] == "max-age=3600"
+    assert client.get("/api/v1/species/pica_pica").json()["description_uk"]
+    assert client.get("/api/v1/species/dodo").status_code == 404
 
 
 def test_errors_are_pages_for_people_and_json_for_programs(client: TestClient) -> None:

@@ -91,6 +91,11 @@ progress { width: 100%; height: .6rem; accent-color: var(--accent); }
 .species-list { list-style: none; padding: 0; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
 .species-list i { display: block; color: var(--ink-soft); }
 
+.example { margin-bottom: 1.25rem; }
+.example h2 { margin-top: 0; }
+.example audio { width: 100%; margin-bottom: .5rem; }
+.names { color: var(--ink-soft); }
+
 /* --- result --- */
 .file-name { overflow-wrap: anywhere; margin-bottom: .25rem; }
 .result > * + * { margin-top: 1.25rem; }

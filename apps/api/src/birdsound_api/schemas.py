@@ -63,6 +63,31 @@ class AnalysisResultOut(BaseModel):
     species: list[SpeciesResultOut]  # the most confident first; empty: no birds
 
 
+class SpeciesOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    code: str
+    latin_name: str
+    name_uk: str
+    name_en: str
+
+
+class ExampleRecordingOut(BaseModel):
+    """Somebody's recording: it must not be shown without its author, source and license."""
+
+    source_url: str
+    audio_url: str
+    recordist: str
+    license_name: str
+    license_url: str
+
+
+class SpeciesDetailOut(SpeciesOut):
+    description_uk: str | None
+    description_source: str | None
+    example: ExampleRecordingOut | None = None
+
+
 class SpectrogramOut(BaseModel):
     url: str
     px_per_second: float
