@@ -7,11 +7,15 @@ from typing import Any
 
 from prometheus_client import REGISTRY
 
-import birdsound_worker.metrics  # noqa: F401  both register their metrics on import
+import birdsound_api.metrics
+import birdsound_worker.metrics
 
 PROVISIONING = Path(__file__).resolve().parents[2] / "infra" / "grafana" / "provisioning"
 DASHBOARD = PROVISIONING / "dashboards" / "overview.json"
 QUEUE_LENGTH = "birdsound_queue_length"  # a collector of its own, registered by the worker
+
+
+REGISTERED = (birdsound_api.metrics, birdsound_worker.metrics)  # by importing them
 
 
 def _panels() -> list[dict[str, Any]]:
