@@ -19,6 +19,7 @@ ml/data/cache/
 ml/data/tmp/
 ml/reports/*.html
 ml/runs/
+ml/models/
 mlruns/
 mlartifacts/
 *.onnx

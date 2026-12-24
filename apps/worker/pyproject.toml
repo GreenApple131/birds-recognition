@@ -4,11 +4,14 @@ version = "0.1.0"
 description = "Celery worker: decode, windows, log-mel, ONNX inference, aggregation"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "audio-core[dsp]",
+    "audio-core[dsp,onnx]",
     "birdsound-common",
     "birdsound-db",
     "celery[redis]>=5.7.0",
     "numpy>=2.5.5",
+    "pillow>=13.0",
+    "redis>=8.2",
+    "sqlalchemy>=2.1.10",
     "torch>=2.16.0",
 ]
 

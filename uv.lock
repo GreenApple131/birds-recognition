@@ -270,8 +270,11 @@ dependencies = [
     { name = "audio-core" },
     { name = "birdsound-common" },
     { name = "birdsound-db" },
-    { name = "boto3" },
+    { name = "celery", extra = ["redis"] },
     { name = "fastapi" },
+    { name = "python-multipart" },
+    { name = "redis" },
+    { name = "sqlalchemy" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -280,8 +283,11 @@ requires-dist = [
     { name = "audio-core", editable = "packages/audio_core" },
     { name = "birdsound-common", editable = "packages/common" },
     { name = "birdsound-db", editable = "packages/db" },
-    { name = "boto3", specifier = ">=1.45.5" },
+    { name = "celery", extras = ["redis"], specifier = ">=5.7.0" },
     { name = "fastapi", specifier = ">=0.168.3" },
+    { name = "python-multipart", specifier = ">=0.0.37" },
+    { name = "redis", specifier = ">=8.2" },
+    { name = "sqlalchemy", specifier = ">=2.1.10" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.58.0" },
 ]
 
@@ -290,11 +296,17 @@ name = "birdsound-common"
 version = "0.1.0"
 source = { editable = "packages/common" }
 dependencies = [
+    { name = "boto3" },
+    { name = "prometheus-client" },
     { name = "pydantic-settings" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pydantic-settings", specifier = ">=2.16.4" }]
+requires-dist = [
+    { name = "boto3", specifier = ">=1.45.5" },
+    { name = "prometheus-client", specifier = ">=0.23" },
+    { name = "pydantic-settings", specifier = ">=2.16.4" },
+]
 
 [[package]]
 name = "birdsound-db"
@@ -322,6 +334,7 @@ source = { editable = "ml" }
 dependencies = [
     { name = "audio-core", extra = ["dsp", "onnx"] },
     { name = "birdsound-common" },
+    { name = "birdsound-db" },
     { name = "httpx2" },
     { name = "matplotlib" },
     { name = "mlflow-skinny" },
@@ -340,6 +353,7 @@ dependencies = [
 requires-dist = [
     { name = "audio-core", extras = ["dsp", "onnx"], editable = "packages/audio_core" },
     { name = "birdsound-common", editable = "packages/common" },
+    { name = "birdsound-db", editable = "packages/db" },
     { name = "httpx2", specifier = ">=2.18.1" },
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "mlflow-skinny", specifier = ">=3.18.2,<3.19" },
@@ -359,22 +373,28 @@ name = "birdsound-worker"
 version = "0.1.0"
 source = { editable = "apps/worker" }
 dependencies = [
-    { name = "audio-core", extra = ["dsp"] },
+    { name = "audio-core", extra = ["dsp", "onnx"] },
     { name = "birdsound-common" },
     { name = "birdsound-db" },
     { name = "celery", extra = ["redis"] },
     { name = "numpy" },
+    { name = "pillow" },
+    { name = "redis" },
+    { name = "sqlalchemy" },
     { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "audio-core", extras = ["dsp"], editable = "packages/audio_core" },
+    { name = "audio-core", extras = ["dsp", "onnx"], editable = "packages/audio_core" },
     { name = "birdsound-common", editable = "packages/common" },
     { name = "birdsound-db", editable = "packages/db" },
     { name = "celery", extras = ["redis"], specifier = ">=5.7.0" },
     { name = "numpy", specifier = ">=2.5.5" },
+    { name = "pillow", specifier = ">=13.0" },
+    { name = "redis", specifier = ">=8.2" },
+    { name = "sqlalchemy", specifier = ">=2.1.10" },
     { name = "torch", marker = "sys_platform != 'linux'", specifier = ">=2.16.0" },
     { name = "torch", marker = "sys_platform == 'linux'", specifier = ">=2.16.0", index = "https://download.pytorch.org/whl/cpu" },
 ]
@@ -1969,6 +1989,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/3a/c3/6965c2690ddce885ec75121572d065a5b94c5a5d8d3e657927ecda9fd715/pre_commit-4.7.0.tar.gz", hash = "sha256:1f3deee12b914c8fa184bd2b5953391c2e4f36763e403d4a23dc9983fa7c6e86", size = 198120, upload-time = "2026-10-12T20:45:40.32Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/eb/83/ce0a196e4f7b20b11ce3aa1fc72fb973f64b7628d51c1b8aebad37fb7f81/pre_commit-4.7.0-py2.py3-none-any.whl", hash = "sha256:2e229038ad3656081b70c27913157e4b636ef306f643f024a8a8e3f0f7b2f877", size = 226261, upload-time = "2026-10-12T20:45:38.858Z" },
+]
+
+[[package]]
+name = "prometheus-client"
+version = "0.27.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1d/30/09679b96a81c4a2e908013d5a55fbbcfa053879bc7d921a79242a1fcefa0/prometheus_client-0.27.0.tar.gz", hash = "sha256:31d444c2b0ede36066a749b48b81cd7ef7f9243a0b3a8a13834f1dd51ffb78d0", size = 103828, upload-time = "2026-12-15T21:17:30.356Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/05/34/796475cef46aab6d8090366a4a1518d3c4c4c468eeb1623c080198499603/prometheus_client-0.27.0-py3-none-any.whl", hash = "sha256:1698cdc725dec6256cc9e7080217907ac8dd6cc7fa580eefd11af72c9db10b78", size = 68529, upload-time = "2026-12-15T21:17:29.414Z" },
 ]
 
 [[package]]

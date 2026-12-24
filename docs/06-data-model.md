@@ -56,6 +56,7 @@ erDiagram
         text error_message "nullable"
         text celery_task_id "nullable"
         text spectrogram_key "nullable"
+        real spectrogram_px_per_s "nullable"
         text scores_key "nullable"
         timestamptz created_at
         timestamptz queued_at
@@ -126,9 +127,9 @@ erDiagram
 | `recordings` | Власник — `user_id` (v1) **або** `anon_session_id` (cookie анонімної сесії); обидва nullable. `expires_at` заповнюється для анонімних (30 днів). `sha256` — для статистики дублікатів, не унікальний (двоє людей можуть завантажити той самий файл) |
 | `analyses` | `status` — PostgreSQL enum `analysis_status` (`uploaded, queued, processing, done, failed`). `attempts` інкрементується worker-ом на кожну спробу. `scores_key` — сирі ймовірності вікон (`.npz`) для переагрегації і фідбеку |
 | `detections` | `CHECK (end_s > start_s)`, `CHECK (confidence BETWEEN 0 AND 1)`. Worker перед вставкою видаляє детекції цього аналізу (ідемпотентні ретраї) — в одній транзакції з `status=done` |
-| `species` | Довідник, наповнюється міграцією-сідом (`alembic` data migration) з `ml/data/species.yaml`. `is_active=false` — вид прибраний з моделі, але історичні детекції лишаються |
+| `species` | Довідник, наповнюється міграцією-сідом (`alembic` data migration). Список у міграції — копія `ml/data/species.yaml` (міграція не має залежати від файлу, який може змінитися); юніт-тест стежить, щоб вони збігалися. `is_active=false` — вид прибраний з моделі, але історичні детекції лишаються |
 | `model_versions` | `labels` — впорядкований масив `code` (індекс = вихід моделі). `preprocessing_config` + `config_hash` — для перевірки skew. Рівно одна модель `is_default=true` (частковий унікальний індекс) |
-| `feedback` | `verdict` — enum `feedback_verdict` (`correct, incorrect, other_species`). `species_id` — запропонований вид при `other_species` |
+| `feedback` | `verdict` — enum `feedback_verdict` (`correct, incorrect, other_species`). `species_id` — запропонований вид; дозволений лише при `other_species`, а порожній там означає «інший птах, але не знаю який» |
 
 ## Індекси
 
@@ -139,14 +140,15 @@ erDiagram
 | `recordings (expires_at) WHERE deleted_at IS NULL` | Задача очищення протермінованих |
 | `analyses (recording_id, created_at DESC)` | Аналізи запису |
 | `analyses (status, created_at) WHERE status IN ('uploaded','queued','processing')` | Reaper застряглих аналізів; частковий — малий і швидкий |
+| `UNIQUE analyses (recording_id, model_version_id) WHERE status IN ('uploaded','queued','processing')` | Один незавершений аналіз на запис і модель. Перевірка в коді пропустила б два одночасні запити, база — ні; порушення → `409 analysis_in_progress` |
 | `analyses (model_version_id)` | Статистика по версіях моделі |
 | `detections (analysis_id)` | Видача результату |
 | `detections (species_id)` | Аналітика, моніторинг розподілу видів |
 | `feedback (analysis_id)` | Видача фідбеку з аналізом |
-| `UNIQUE feedback (detection_id, user_id) WHERE user_id IS NOT NULL` і аналогічний для `anon_session_id` | Upsert фідбеку без дублів |
+| `UNIQUE feedback (analysis_id, detection_id, user_id) NULLS NOT DISTINCT WHERE user_id IS NOT NULL` і аналогічний для `anon_session_id` | Upsert фідбеку без дублів. `NULLS NOT DISTINCT`, бо `detection_id` порожній у фідбеку на весь аналіз, а звичайний індекс вважає всі NULL різними |
 | `UNIQUE model_versions (is_default) WHERE is_default` | Не більше однієї дефолтної моделі |
 
-Зовнішні ключі: `analyses → recordings ON DELETE CASCADE`, `detections → analyses ON DELETE CASCADE`, `feedback → analyses ON DELETE CASCADE`, `feedback.detection_id → detections ON DELETE SET NULL`, `analyses.model_version_id → model_versions ON DELETE RESTRICT` (версію з аналізами видалити не можна — лише `is_active=false`).
+Зовнішні ключі: `analyses → recordings ON DELETE CASCADE`, `detections → analyses ON DELETE CASCADE`, `feedback → analyses ON DELETE CASCADE`, `feedback.detection_id → detections ON DELETE CASCADE` (не `SET NULL`: під час видалення запису кілька відгуків однієї людини одночасно стали б «відгуком на весь аналіз», порушили б унікальний індекс, і запис не вдалося б видалити), `recordings.user_id → users ON DELETE RESTRICT` (спершу файли з S3, потім рядки), `analyses.model_version_id → model_versions ON DELETE RESTRICT` (версію з аналізами видалити не можна — лише `is_active=false`).
 
 ## Object storage
 

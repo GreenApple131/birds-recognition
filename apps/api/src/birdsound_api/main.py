@@ -4,28 +4,36 @@ A factory instead of a module-level ``app``: importing the module reads no envir
 so tests pass their own settings and a missing variable fails the server start, not an import.
 """
 
-from typing import Literal
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from pydantic import BaseModel
 
 from birdsound_api import __version__
+from birdsound_api.errors import install_error_handlers
+from birdsound_api.metrics import MetricsMiddleware
+from birdsound_api.request_id import RequestIdMiddleware
+from birdsound_api.routers import analyses, recordings, service
+from birdsound_api.services import Services
 from birdsound_api.settings import ApiSettings
 from birdsound_common.settings import load_settings
 
 
-class HealthResponse(BaseModel):
-    status: Literal["ok"] = "ok"
-
-
 def create_app(settings: ApiSettings | None = None) -> FastAPI:
-    settings = settings or load_settings(ApiSettings)
-    app = FastAPI(title="BirdSound ID", version=__version__)
-    app.state.settings = settings  # routers read it through a dependency (P6)
+    services = Services.connect(settings or load_settings(ApiSettings))
 
-    @app.get("/health", tags=["service"])
-    def health() -> HealthResponse:
-        """Liveness: the process serves HTTP. Dependencies are checked by ``/ready`` (P6)."""
-        return HealthResponse()
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        await services.close()
+
+    app = FastAPI(title="BirdSound ID", version=__version__, lifespan=lifespan)
+    app.state.services = services
+    app.add_middleware(MetricsMiddleware)
+    app.add_middleware(RequestIdMiddleware)
+    install_error_handlers(app)
+    app.include_router(service.router)
+    app.include_router(recordings.router)
+    app.include_router(analyses.router)
 
     return app

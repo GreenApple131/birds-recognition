@@ -6,6 +6,7 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "audio-core[dsp,onnx]",
     "birdsound-common",
+    "birdsound-db",
     "httpx2>=2.18.1",
     "matplotlib>=3.11.2",
     "mlflow-skinny>=3.18.2,<3.19",
@@ -21,6 +22,7 @@ dependencies = [
 
 [tool.uv.sources]
 birdsound-common = { workspace = true }
+birdsound-db = { workspace = true }
 audio-core = { workspace = true }
 
 [build-system]

@@ -3,8 +3,7 @@
 The CLI entry point (``celery -A birdsound_worker.celery_app``) lives in ``celery_app``:
 importing this module reads no environment, so tests build the app from their own settings.
 
-Reliability settings for real analysis tasks (acks_late, time limits, prefetch,
-visibility timeout) come with the analysis task in P6, see docs/10-ops-and-deploy.md.
+What the reliability settings mean together: docs/10-ops-and-deploy.md.
 """
 
 import logging
@@ -12,17 +11,31 @@ import shutil
 from typing import Any
 
 from celery import Celery
-from celery.signals import beat_init, before_task_publish, worker_ready
+from celery.signals import (
+    beat_init,
+    before_task_publish,
+    worker_init,
+    worker_process_init,
+    worker_ready,
+)
 
+from birdsound_worker import runtime
 from birdsound_worker.healthcheck import BEAT_LIVENESS_FILE
 from birdsound_worker.settings import WorkerSettings
 
 HEARTBEAT_INTERVAL_S = 30.0
+REAPER_INTERVAL_S = 60.0
+SOFT_TIME_LIMIT_S = 300  # the task gets an exception and marks the analysis as failed
+TIME_LIMIT_S = 360  # the process is killed; the reaper finishes the paperwork
+# Redis hands a message out again when it is not acknowledged for this long. It must be longer
+# than any task, or a second worker starts on a file the first one is still busy with.
+VISIBILITY_TIMEOUT_S = 3600
 
 logger = logging.getLogger(__name__)
 
 
 def create_celery_app(settings: WorkerSettings) -> Celery:
+    runtime.configure(settings)
     app = Celery(
         "birdsound",
         broker=str(settings.redis_url),
@@ -32,12 +45,26 @@ def create_celery_app(settings: WorkerSettings) -> Celery:
         timezone="UTC",
         task_ignore_result=True,  # no result backend: analysis state lives in Postgres (P6)
         broker_connection_retry_on_startup=True,
+        # a message is acknowledged after the task, not before: a killed worker loses nothing
+        task_acks_late=True,
+        task_reject_on_worker_lost=True,
+        worker_prefetch_multiplier=1,  # long tasks: do not reserve one that others could start
+        task_soft_time_limit=SOFT_TIME_LIMIT_S,
+        task_time_limit=TIME_LIMIT_S,
+        broker_transport_options={"visibility_timeout": VISIBILITY_TIMEOUT_S},
+        worker_max_tasks_per_child=100,  # whatever leaks in native libraries is freed
+        worker_proc_alive_timeout=60,  # a new process loads the model before it reports back
         beat_schedule={
             "heartbeat": {
                 "task": "birdsound_worker.tasks.heartbeat",
                 "schedule": HEARTBEAT_INTERVAL_S,
                 # a heartbeat that waited in the queue longer than one interval is useless
                 "options": {"expires": HEARTBEAT_INTERVAL_S},
+            },
+            "reap-stuck-analyses": {
+                "task": "birdsound_worker.tasks.reap_stuck_analyses",
+                "schedule": REAPER_INTERVAL_S,
+                "options": {"expires": REAPER_INTERVAL_S},
             },
         },
     )
@@ -56,6 +83,31 @@ def _enable_beat_liveness_file(**_: Any) -> None:
     """Runs only in the beat process: from now on every publish proves beat is alive."""
     _touch_beat_liveness_file()
     before_task_publish.connect(_touch_beat_liveness_file, weak=False)
+
+
+@worker_init.connect
+def _check_default_model(**_: Any) -> None:
+    """Before the first task: a worker with a wrong model must not start (P6-T5)."""
+    from birdsound_worker.startup import check_default_model
+
+    check_default_model()
+
+
+@worker_process_init.connect
+def _load_default_model(**_: Any) -> None:
+    """Otherwise the first visitor would wait for it."""
+    from birdsound_worker.startup import load_default_model
+
+    load_default_model()
+
+
+@worker_ready.connect
+def _serve_metrics(**_: Any) -> None:
+    """In the parent, which outlives its children and can see the numbers of all of them."""
+    from birdsound_worker.metrics import serve_metrics
+
+    current = runtime.runtime()
+    serve_metrics(current.settings.worker_metrics_port, current.redis)
 
 
 @worker_ready.connect

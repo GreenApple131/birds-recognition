@@ -1,11 +1,11 @@
 # CI skeleton (P0-T5): every push to main and every PR is checked by three jobs.
 #
 #   lint ──┐
-#          ├──> build (api + worker images, no push)
+#          ├──> build (api + worker images, no push) and test them as a running stack
 #   unit ──┘
 #
 # lint and unit run in parallel; build waits for both (no point building images of broken code).
-# Integration tests against compose join in P8-T1, image publishing to GHCR in P8.
+# Image publishing to GHCR joins in P8.
 # Pipeline and rules: docs/09-testing-and-quality.md#ci-github-actions.
 #
 # Third-party actions are pinned to a commit SHA (a tag can be moved to other code, a SHA cannot);
@@ -100,7 +100,7 @@ jobs:
     name: build
     needs: [lint, unit]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       DOCKER_BUILD_RECORD_UPLOAD: "false"  # keep the build summary, skip the artifact upload
     steps:
@@ -140,7 +140,7 @@ jobs:
           cache-from: type=gha,scope=worker
           cache-to: type=gha,scope=worker,mode=max
 
-      # The images start and contain what they should; the full stack is tested in P8-T1.
+      # The images start and contain what they should.
       - name: Smoke-test images
         run: |
           docker run --rm birdsound-api:ci \
@@ -151,3 +151,38 @@ jobs:
             assert torch.__version__.endswith('+cpu'), torch.__version__; print('torch', torch.__version__)"
           docker run --rm birdsound-worker:ci sh -c 'ffmpeg -version | head -n 1'
           docker image ls 'birdsound-*'
+
+      # --- The same images as a running stack (P6-T9) ---
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install workspace and ffmpeg
+        run: |
+          uv sync --locked
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      # A model with random weights: CI has no real one, and here only the way through
+      # the service matters.
+      - name: Start the stack
+        run: |
+          cp .env.example .env
+          docker compose --env-file .env -f infra/compose/compose.yml up --detach --no-build --wait --wait-timeout 180
+          uv run python -m birdsound_ml.export.dummy ml/models/dummy-0.0.1
+          uv run python -m birdsound_ml.export.register ml/models/dummy-0.0.1 --default
+        env:
+          IMAGE_TAG: ci
+
+      - name: pytest (integration)
+        run: make test-integration
+
+      - name: pytest (e2e)
+        run: make test-e2e
+
+      - name: Container logs
+        if: failure()
+        run: docker compose --env-file .env -f infra/compose/compose.yml logs --tail 100
+        env:
+          IMAGE_TAG: ci

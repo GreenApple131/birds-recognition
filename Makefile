@@ -1,6 +1,6 @@
 # Developer entry points. `make` (no target) lists them.
 .DEFAULT_GOAL := help
-.PHONY: help install hooks lint format test test-integration pre-commit \
+.PHONY: help install hooks lint format test test-integration test-e2e pre-commit \
 	nb report build up up-ml up-obs down ps logs
 
 UV := uv run
@@ -38,6 +38,9 @@ test: ## Run unit tests (integration/e2e need docker compose)
 
 test-integration: ## Run integration tests against the running stack (make up first)
 	$(UV) pytest -m integration
+
+test-e2e: ## Upload a file to the running stack and wait for the result (needs a default model)
+	$(UV) pytest -m e2e
 
 # Runs a clean kernel from top to bottom. The .ipynb stays without outputs (nbstripout); the
 # rendered page goes to ml/reports/NB.html (gitignored: it embeds images), figures next to it.

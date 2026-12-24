@@ -5,6 +5,7 @@ result never depends on which other windows happen to share the batch.
 """
 
 import math
+from typing import NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -58,6 +59,48 @@ class FeatureExtractor:
         if self.config.frontend == "pcen":
             return pcen(mel * _PCEN_INPUT_SCALE, self.config)
         return power_to_db(mel, self.config)
+
+
+class Overview(NamedTuple):
+    """A whole recording as one picture."""
+
+    decibels: npt.NDArray[np.float32]  # [mel, columns], low frequencies first
+    columns_per_s: float
+
+
+_OVERVIEW_BLOCK = 1000  # frames, 10 s
+
+
+@torch.inference_mode()
+def overview(
+    signal: npt.NDArray[np.float32], config: PreprocessingConfig, *, max_columns: int
+) -> Overview:
+    """Mel spectrogram of a recording of any length, for people to look at.
+
+    The same bands as in the input of the model: what cannot be seen here, the model does not
+    hear either. Neighbouring frames are merged until the picture fits, and the loudest one
+    wins, because an average would erase a chirp of 50 ms.
+    """
+    power = FeatureExtractor(config.model_copy(update={"frontend": "logmel"}))._mel
+    frames = math.ceil(len(signal) / config.hop_length)
+    merged = math.ceil(frames / max_columns)
+    # In blocks, or ten minutes would need gigabytes. Every block is computed with some audio
+    # around it that is cut off again: otherwise its edges would show up as vertical lines.
+    margin = math.ceil(config.n_fft / 2 / config.hop_length)
+    block = max(_OVERVIEW_BLOCK // merged, 1) * merged
+    pad = margin * config.hop_length
+    padded = torch.nn.functional.pad(
+        torch.from_numpy(signal), (pad, pad + block * config.hop_length)
+    )
+    columns = []
+    for start in range(0, frames, block):
+        length = min(block, frames - start)
+        first = start * config.hop_length
+        part = padded[first : first + (length + 2 * margin) * config.hop_length]
+        mel = power(part)[:, margin : margin + length]
+        columns.append(torch.nn.functional.max_pool1d(mel, merged, ceil_mode=True))
+    decibels = 10.0 * torch.log10(torch.cat(columns, dim=1).clamp(min=config.amin))
+    return Overview(decibels.numpy(), config.sample_rate / config.hop_length / merged)
 
 
 def power_to_db(mel: torch.Tensor, config: PreprocessingConfig) -> torch.Tensor:

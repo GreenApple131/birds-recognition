@@ -67,6 +67,10 @@
 | **P3-T1** Dataset | ✅ | `birdsound_ml.training.dataset`: `CachedWindowDataset`, `balanced_sampler` |
 | **P3-T2** `BirdCNN` | ✅ | `training/{model,loss,overfit}.py`; overfit на 64 вікнах: loss < 0.01 за 266 кроків (`python -m birdsound_ml.training.overfit`, ~2 хв на MPS); Q-28 вирішено: `subtract_peak`; пояснення для автора — `docs/12-how-the-model-works.md` (**оновлювати разом із моделлю**) |
 | **P3-T3** Цикл навчання, MLflow | ✅ | `python -m birdsound_ml.training.train ml/configs/train/<name>.yaml` (MPS за замовчуванням, ~1 хв/епоха) → `ml/runs/<id>/` (gitignored) → копія в MLflow. Лише MLflow з залежностями: `docker compose --env-file .env -f infra/compose/compose.yml --profile ml up -d --wait mlflow`. Експеримент = новий YAML, у ньому лише відмінності від baseline |
+| **P3-T4, T5** Оцінка, baseline | ✅ | `make report RUN=ml/runs/<id> [ARGS=--test]`; test macro-F1 **0.757**, `ml/reports/baseline.md`; порівнюємо варіанти лише на val |
+| **P4** Експерименти | 🔄 | Код готовий: `python -m birdsound_ml.training.sweep ml/configs/train/*.yaml` → `ml/reports/experiments.csv` (навчене пропускає); ~45 хв на запуск; **не під час роботи контейнерів** (пам'ять) |
+| **P5-T0…T4** Пакет моделі | ✅ | `export.to_onnx <run> cnn-0.1.0` → `ml/models/`; `export.verify <run>` (паритет, швидкість, int8); `export.dummy`; `export.register <пакет> --default` (S3 + `model_versions`) |
+| **P6-T1…T8** Бекенд | ✅ | api: `routers/`, `services.py` (`Services`), `errors.py` (problem+json); worker: `analysis.py`, `reaper.py`, `model_store.py`; спільні зміни стану — `birdsound_db.analyses`; тести — `make test-integration` (окрема тимчасова база), `make test-e2e` |
 
 **Git-процес:** коміт задачі — у `main` локально; push — лише з дозволу автора. Зміни, які треба перевірити в CI (як P0-T5), — гілка + PR; PR відкриває і мерджить автор (`gh` немає, стан CI — через публічний API).
 
@@ -81,9 +85,9 @@ uv python install 3.13
 git clone <repo-url> && cd birds-recognition
 uv sync
 make install             # uv sync + pre-commit install
-make lint && make test   # очікується: 240+ passed
+make lint && make test   # очікується: 380+ passed
 cp .env.example .env     # без нього make up підкаже те саме
-make up && make test-integration   # Docker Desktop має бути запущений; 4 passed
+make up && make test-integration   # Docker Desktop має бути запущений; 60+ passed
 
 # ML-дані не в git: відтворити локально (потрібен XC_API_KEY у .env — ключ з акаунта xeno-canto автора)
 uv run python -m birdsound_ml.data.fetch_metadata   # ~4.5 хв, 176 запитів; повторно — з кешу, 0 запитів
@@ -119,4 +123,6 @@ uv run python -m birdsound_ml.data.feature_cache    # ~5 хв, 1.8 ГБ
 - **ffmpeg:** не `-ac 1` (різна гучність float/int), не `-t` для ліміту (вірить міткам часу) — див. `audio_core/io.py` і ADR-0010.
 - **Графіки в git — лише із записів без ND-ліцензії** (репо публічне), автори — `ml/reports/figure_credits.md`.
 - **CI без токена:** журнали недоступні, але впалі тести видно як анотації: `https://api.github.com/repos/GreenApple131/birds-recognition/check-runs/<job_id>/annotations` (плагін `pytest-github-actions-annotate-failures`). float32 на x86 округлює інакше, ніж на ARM: допуски паритету — з запасом.
+- **Стан аналізу міняти лише через `UPDATE … WHERE status = …`** (`_claim`, `_update_claimed`, `enqueue`): Celery доставляє повідомлення щонайменше раз, тож кожен запуск має бути безпечним для повтору.
+- **pre-commit ховає незакомічені зміни, але не нові файли:** mypy бачить нові файли без змін, від яких вони залежать, і падає. Комітити зв'язані файли разом.
 - **Кеш фіч** зберігає лог-мел **до** віднімання піка; статистику `norm_*` рахує `open_cache` під поточний конфіг. Зміна `subtract_peak` не потребує перебудови, але в `preprocessing.yaml` треба скинути `norm_*` у null.

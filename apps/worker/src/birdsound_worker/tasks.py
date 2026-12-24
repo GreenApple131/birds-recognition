@@ -1,13 +1,18 @@
-"""Celery tasks. The analysis task arrives in P6; for now only the heartbeat.
+"""Celery tasks: thin wrappers, the work is in ``analysis`` and ``reaper``.
 
 ``shared_task`` binds tasks to whichever app is current instead of importing the
 module-level ``app``: this module stays importable without configuration.
 """
 
 import os
+import uuid
+from typing import Any
 
 from celery import shared_task
 from celery.utils.log import get_task_logger
+
+from birdsound_db.analyses import ANALYZE_TASK
+from birdsound_worker.runtime import runtime
 
 logger = get_task_logger(__name__)
 
@@ -16,3 +21,26 @@ logger = get_task_logger(__name__)
 def heartbeat() -> None:
     """Scheduled by beat: a log line proves the whole chain beat → Redis → worker works."""
     logger.info("heartbeat: worker alive (pid=%d)", os.getpid())
+
+
+@shared_task(name=ANALYZE_TASK, bind=True)
+def analyze_recording(self: Any, analysis_id: str) -> None:
+    # heavy imports (torch, onnxruntime): beat imports this module too, and never analyses
+    from birdsound_worker.analysis import RETRY_DELAYS_S, TRANSIENT, run_analysis
+
+    try:
+        run_analysis(runtime(), uuid.UUID(analysis_id), self.request.id)
+    except TRANSIENT as error:
+        # Reached with attempts left, or when even the failure could not be written down (the
+        # database is down). Then the retries end here, and the reaper picks the row up later.
+        attempt = min(self.request.retries, len(RETRY_DELAYS_S) - 1)
+        raise self.retry(
+            exc=error, countdown=RETRY_DELAYS_S[attempt], max_retries=len(RETRY_DELAYS_S)
+        ) from error
+
+
+@shared_task(name="birdsound_worker.tasks.reap_stuck_analyses")
+def reap_stuck_analyses() -> None:
+    from birdsound_worker.reaper import reap
+
+    reap(runtime(), lambda analysis_id: analyze_recording.delay(str(analysis_id)))

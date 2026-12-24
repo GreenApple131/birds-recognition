@@ -1,5 +1,4 @@
 # Prometheus config (compose profile `obs`).
-# api /metrics and the worker exporter (:9808) are added in phase 8 together with the metrics.
 global:
   scrape_interval: 15s
 
@@ -7,3 +6,12 @@ scrape_configs:
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
+
+  - job_name: api
+    static_configs:
+      - targets: ["api:8000"]
+
+  # its processes share one exporter; with more worker containers use dns_sd_configs
+  - job_name: worker
+    static_configs:
+      - targets: ["worker:9808"]

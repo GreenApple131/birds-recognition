@@ -60,11 +60,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system --gid 10001 app \
-    && useradd --system --uid 10001 --gid app --create-home --home-dir /home/app app
+    && useradd --system --uid 10001 --gid app --create-home --home-dir /home/app app \
+    && install -d -o app -g app /tmp/prometheus
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus
 
 WORKDIR /home/app
 LABEL org.opencontainers.image.source="https://github.com/GreenApple131/birds-recognition"

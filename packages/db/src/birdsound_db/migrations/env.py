@@ -7,10 +7,12 @@ The config (``script_location``, ``sqlalchemy.url``) is built in code by
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from birdsound_db.models import Base
+
 config = context.config
 
-# Models arrive in P6-T1; then this becomes `Base.metadata` so autogenerate can diff the schema.
-target_metadata = None
+# what `alembic revision --autogenerate` and `alembic check` compare the database with
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:

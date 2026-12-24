@@ -1,14 +1,13 @@
 """Create the local S3 buckets (idempotent). Compose one-shot service `s3-init`.
 
-Runs in the api image (it has boto3 and birdsound_common). On AWS the buckets come from infrastructure
+Runs in the api image (it has birdsound_common). On AWS the buckets come from infrastructure
 setup instead, see docs/06-data-model.md#object-storage.
 """
 
-import boto3
-from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from birdsound_common.settings import S3Settings, load_settings
+from birdsound_common.storage import s3_client
 
 
 class InitSettings(S3Settings):
@@ -17,16 +16,7 @@ class InitSettings(S3Settings):
 
 def main() -> None:
     settings = load_settings(InitSettings)
-    secret_key = settings.s3_secret_key.get_secret_value() if settings.s3_secret_key else None
-    s3 = boto3.client(
-        "s3",
-        endpoint_url=str(settings.s3_endpoint) if settings.s3_endpoint else None,
-        aws_access_key_id=settings.s3_access_key,
-        aws_secret_access_key=secret_key,
-        region_name=settings.s3_region,
-        # bucket in the path (http://s3:9000/bucket), not in the hostname (bucket.s3:9000)
-        config=Config(s3={"addressing_style": "path"}),
-    )
+    s3 = s3_client(settings, settings.s3_endpoint)
     # bucket -> versioning (model artifacts must never be silently overwritten)
     buckets = {
         settings.s3_bucket_media: False,

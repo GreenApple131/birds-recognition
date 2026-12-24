@@ -51,10 +51,14 @@
 | `S3_BUCKET_MEDIA`, `S3_BUCKET_MODELS` | `birdsound-media`, `birdsound-models` | api, worker, s3-init | P0-T4 |
 | `S3_BUCKET_MLFLOW` | `birdsound-mlflow` | s3-init, mlflow | P0-T4 |
 | `IMAGE_TAG`, `MLFLOW_HOST_PORT`, `GRAFANA_ADMIN_PASSWORD` | `dev`, `5001`, секрет | лише compose | P0-T4 |
-| `MODEL_VERSION` | `default` або `effb0-0.2.0` | worker | фаза 5–6 |
-| `MAX_UPLOAD_BYTES`, `MAX_DURATION_S` | `52428800`, `600` | api | фаза 6 |
-| `ANON_RETENTION_DAYS` | `30` | beat | фаза 6 |
-| `ORT_INTRA_OP_THREADS` | `1` | worker | фаза 5–6 |
+| `MAX_UPLOAD_BYTES`, `MIN_DURATION_S` | `52428800`, `1` | api | P6-T3 |
+| `MAX_DURATION_S` | `600` | api (за заголовком файлу), worker (за декодованим звуком) | P6-T3, T5 |
+| `RATE_LIMIT_UPLOADS`, `RATE_LIMIT_REQUESTS` | `20` на годину, `120` на хвилину, з однієї адреси | api | P6-T3 |
+| `ANON_RETENTION_DAYS` | `30` | api (`expires_at`) | P6-T3 |
+| `COOKIE_SECURE` | `false` локально, `true` на AWS | api | P6-T3 |
+| `ORT_INTRA_OP_THREADS` | `1` | worker | P6-T5 |
+| `MODEL_CACHE_DIR` | `/tmp/birdsound-models` | worker | P6-T5 |
+| `WORKER_METRICS_PORT` | `9808` | worker | P6-T8 |
 | `JWT_SECRET` | — (секрет) | api | v1 |
 | `XC_API_KEY`, `XC_USER_AGENT` | порожньо (особистий секрет, лише `.env`), `birdsound-id/0.1` | офлайн-скрипти `ml/` | P1-T1 |
 
@@ -137,12 +141,14 @@ structlog → JSON у stdout → Docker json-file driver з ротацією (`m
 | `birdsound_analysis_duration_seconds` | histogram | `stage` (`decode`, `features`, `inference`, `postprocess`, `persist`, `total`) | worker |
 | `birdsound_analysis_queue_wait_seconds` | histogram | — | worker |
 | `birdsound_audio_duration_seconds` | histogram | — | worker |
-| `birdsound_queue_length` | gauge | `queue` | beat (експортер) |
+| `birdsound_queue_length` | gauge | `queue` | worker (питає Redis у момент збору) |
 | `birdsound_detection_max_confidence` | histogram | `species` | worker |
 | `birdsound_analysis_empty_total` | counter | — | worker |
 | `birdsound_model_info` | gauge (=1) | `model_version`, `config_hash` | worker |
 
-Bucket-и гістограми тривалості: `0.25, 0.5, 1, 2, 5, 10, 20, 60, 120, 300`.
+Bucket-и гістограми тривалості: `0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 60, 120, 300`.
+
+У api і worker-а по кілька процесів, і кожен має власні лічильники. Тому в образі задано `PROMETHEUS_MULTIPROC_DIR`: процеси пишуть числа у файли, а `/metrics` (api) і порт 9808 (worker) показують суму.
 
 ### Grafana-дашборд «BirdSound Overview»
 

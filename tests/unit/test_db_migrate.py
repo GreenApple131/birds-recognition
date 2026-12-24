@@ -1,16 +1,31 @@
-"""P0-T3: packaged Alembic migrations are discoverable without alembic.ini."""
+"""P0-T3, P6-T1: migrations travel inside the package; the species list matches the model's."""
 
+from pathlib import Path
+
+import yaml
 from alembic.script import ScriptDirectory
 from sqlalchemy import URL, make_url
 
 from birdsound_db.migrate import alembic_config
+
+SPECIES_YAML = Path(__file__).resolve().parents[2] / "ml" / "data" / "species.yaml"
 
 
 def test_migrations_found_by_package_path() -> None:
     script = ScriptDirectory.from_config(alembic_config(make_url("postgresql+psycopg://u:p@h/db")))
 
     assert script.dir.endswith("birdsound_db/migrations")
-    assert script.get_heads() == []  # first revision arrives in P6-T1
+    assert script.get_heads() == ["0002"]
+
+
+def test_species_migration_copies_the_list_of_the_model() -> None:
+    script = ScriptDirectory.from_config(alembic_config(make_url("postgresql+psycopg://u:p@h/db")))
+    migration = script.get_revision("0002").module
+    listed = yaml.safe_load(SPECIES_YAML.read_text(encoding="utf-8"))["species"]
+
+    assert [tuple(s[k] for k in ("code", "latin", "uk", "en")) for s in listed] == list(
+        migration.SPECIES
+    )
 
 
 def test_percent_in_password_survives_configparser() -> None:

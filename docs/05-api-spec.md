@@ -39,19 +39,21 @@
 | 404 | `not_found` | Ресурс не існує або належить іншому користувачу |
 | 409 | `analysis_in_progress` | Новий аналіз для запису, у якого є аналіз у `uploaded/queued/processing` з тією самою `model_version` |
 | 409 | `idempotency_conflict` | Той самий `Idempotency-Key` з іншим тілом запиту |
+| 409 | `request_in_progress` | Перший запит із цим `Idempotency-Key` ще виконується; повторити через `Retry-After` |
 | 413 | `file_too_large` | > `MAX_UPLOAD_BYTES` (50 МБ) |
 | 415 | `unsupported_media` | ffprobe не розпізнав аудіо або кодек не в білому списку |
 | 422 | `validation_error` | Помилка Pydantic-валідації (поле `errors[]`) |
 | 422 | `duration_exceeded` / `duration_too_short` | Тривалість > 600 с або < 1 с |
 | 422 | `unknown_model_version` | `model_version` не існує або неактивна |
 | 429 | `rate_limited` | Перевищено ліміт |
-| 503 | `not_ready` | Сховище/БД/брокер недоступні |
+| 500 | `internal_error` | Помилка в коді; подробиці лише в логах, за `request_id` |
+| 503 | `not_ready` | Сховище/БД/Redis недоступні або немає дефолтної моделі |
 
 Помилки **аналізу** (асинхронні) не є HTTP-помилками: аналіз переходить у `failed` з полем `error.code` ∈ `decode_error`, `timeout`, `model_config_mismatch`, `internal_error`.
 
 ### Ідемпотентність
 
-`POST /recordings`, `POST /recordings/{id}/analyses`, `POST /analyses/{id}/feedback` приймають заголовок `Idempotency-Key` (UUID, генерує клієнт). Сервер зберігає `key → (hash тіла, статус, тіло відповіді)` у Redis на 24 год. Повтор з тим самим ключем і тілом → та сама відповідь (той самий `recording_id`); з іншим тілом → `409 idempotency_conflict`. Для multipart «тіло» = SHA-256 файлу + поля форми.
+`POST /recordings`, `POST /recordings/{id}/analyses`, `POST /analyses/{id}/feedback` приймають заголовок `Idempotency-Key` (UUID, генерує клієнт). Сервер зберігає `key → (hash тіла, статус, тіло відповіді)` у Redis на 24 год. Повтор з тим самим ключем і тілом → та сама відповідь (той самий `recording_id`); з іншим тілом → `409 idempotency_conflict`. Для multipart «тіло» = SHA-256 файлу + поля форми. Помилки не зберігаються: після них ключ знову вільний. Ключ не прив'язаний до cookie сесії: якщо загубилася перша відповідь, то загубилася й cookie, і повтор приходить «від іншого відвідувача».
 
 ### Пагінація
 
@@ -105,7 +107,7 @@ class RecordingOut(BaseModel):
     channels: int
     sha256: str
     created_at: datetime
-    analysis_id: UUID | None   # якщо auto_analyze=true
+    analysis_id: UUID | None   # якщо auto_analyze=true (лише у відповіді на POST)
 ```
 
 Помилки: `400`, `413`, `415`, `422 duration_*`, `429`, `503`.
@@ -140,7 +142,7 @@ class SpeciesResultOut(BaseModel):
     name_en: str
     latin_name: str
     max_confidence: float
-    confidence_level: Literal["high", "medium", "low"]
+    confidence_level: Literal["high", "medium", "low"]   # ≥ 0.8, ≥ 0.5, нижче
     total_duration_s: float
     detections: list[DetectionOut]   # відсортовані за start_s
 
@@ -165,7 +167,7 @@ class AnalysisOut(BaseModel):
     finished_at: datetime | None
     error: AnalysisErrorOut | None
     result: AnalysisResultOut | None   # лише при status=done
-    spectrogram_url: str | None        # шлях до /spectrogram, v1
+    spectrogram: SpectrogramOut | None # url (шлях до /spectrogram) і px_per_second
 ```
 
 Приклад (`done`):
@@ -185,13 +187,13 @@ class AnalysisOut(BaseModel):
                       {"id": 102, "start_s": 40.0, "end_s": 50.0, "confidence": 0.81}]}
     ]
   },
-  "spectrogram_url": "/api/v1/analyses/6f0e.../spectrogram"
+  "spectrogram": {"url": "/api/v1/analyses/6f0e.../spectrogram", "px_per_second": 50.0}
 }
 ```
 
 ### `GET /api/v1/analyses/{analysis_id}/events` (SSE)
 
-`text/event-stream`. Одразу після підключення сервер шле **поточний стан** (щоб не втратити подію, що сталася до підписки), далі — події з Redis pub/sub каналу `analysis:{id}`. Heartbeat-коментар `: ping` кожні 15 с. Після `done`/`failed` сервер закриває потік.
+`text/event-stream`. Одразу після підключення сервер шле **поточний стан** (щоб не втратити подію, що сталася до підписки), далі — події з Redis pub/sub каналу `analysis:{id}`. Heartbeat-коментар `: ping` кожні 15 с; на кожній паузі сервер ще раз звіряється з БД, бо pub/sub нічого не зберігає і подія могла загубитися. Після `done`/`failed` сервер закриває потік.
 
 ```
 event: status

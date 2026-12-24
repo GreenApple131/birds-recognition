@@ -30,6 +30,22 @@ x-app-env: &app-env
   S3_BUCKET_MODELS: ${S3_BUCKET_MODELS:?set S3_BUCKET_MODELS in .env, see .env.example}
   S3_BUCKET_MLFLOW: ${S3_BUCKET_MLFLOW:?set S3_BUCKET_MLFLOW in .env, see .env.example}
 
+# Limits have defaults in ApiSettings, so an older .env keeps working.
+x-api-env: &api-env
+  <<: *app-env
+  MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-52428800}
+  MAX_DURATION_S: ${MAX_DURATION_S:-600}
+  MIN_DURATION_S: ${MIN_DURATION_S:-1}
+  RATE_LIMIT_UPLOADS: ${RATE_LIMIT_UPLOADS:-20}
+  RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-120}
+  ANON_RETENTION_DAYS: ${ANON_RETENTION_DAYS:-30}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+
+x-worker-env: &worker-env
+  <<: *app-env
+  MAX_DURATION_S: ${MAX_DURATION_S:-600}
+  ORT_INTRA_OP_THREADS: ${ORT_INTRA_OP_THREADS:-1}
+
 # Every service that runs an image also gets its build section: compose then builds
 # the image if it is missing instead of trying to pull it from a registry.
 x-api-build: &api-build
@@ -52,7 +68,7 @@ services:
     image: birdsound-api:${IMAGE_TAG:-dev}
     build: *api-build
     init: true  # tini as PID 1: forwards signals, reaps zombie ffprobe processes
-    environment: *app-env
+    environment: *api-env
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -76,7 +92,7 @@ services:
     image: birdsound-worker:${IMAGE_TAG:-dev}
     build: *worker-build
     init: true
-    environment: *app-env
+    environment: *worker-env
     depends_on:
       migrate:
         condition: service_completed_successfully

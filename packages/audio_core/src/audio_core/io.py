@@ -121,6 +121,25 @@ def decode(
     return signal
 
 
+def make_preview(path: Path, target: Path, *, timeout_s: float = 60.0) -> None:
+    """A small mono MP3 that every browser can play, whatever was uploaded.
+
+    Without the tags of the original: phones write the place of the recording into them.
+    """
+    _require_file(path)
+    command = ["ffmpeg", "-v", "error", "-nostdin", "-y", *_INPUT_LIMITS, "-i", _url(path)]
+    command += ["-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1"]
+    command += ["-ac", "1", "-ar", "44100", "-b:a", "96k", "-f", "mp3", _url(target)]
+    try:
+        result = subprocess.run(
+            command, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout_s
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise DecodeError(f"ffmpeg timed out after {timeout_s} s") from exc
+    if result.returncode != 0:
+        raise DecodeError(_reason(result.stderr))
+
+
 def _require_file(path: Path) -> None:
     if not path.is_file():
         raise FileNotFoundError(path)

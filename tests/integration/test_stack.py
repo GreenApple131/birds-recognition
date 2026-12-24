@@ -7,13 +7,12 @@ the same file compose was started with.
 import os
 from typing import TYPE_CHECKING
 
-import boto3
 import httpx2
 import pytest
-from botocore.config import Config
 from sqlalchemy import create_engine, text
 
 from birdsound_common.settings import PostgresSettings, S3Settings, load_settings
+from birdsound_common.storage import s3_client
 from birdsound_db.connection import database_url
 
 if TYPE_CHECKING:
@@ -38,15 +37,7 @@ def settings() -> StackSettings:
 @pytest.fixture(scope="module")
 def s3(settings: StackSettings) -> "S3Client":
     assert settings.s3_endpoint is not None, "integration tests talk to the local RustFS"
-    assert settings.s3_secret_key is not None
-    return boto3.client(
-        "s3",
-        endpoint_url=str(settings.s3_endpoint),
-        aws_access_key_id=settings.s3_access_key,
-        aws_secret_access_key=settings.s3_secret_key.get_secret_value(),
-        region_name=settings.s3_region,
-        config=Config(s3={"addressing_style": "path"}),
-    )
+    return s3_client(settings, settings.s3_endpoint)
 
 
 def test_api_health() -> None:
