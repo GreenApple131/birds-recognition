@@ -1,6 +1,6 @@
 # Developer entry points. `make` (no target) lists them.
 .DEFAULT_GOAL := help
-.PHONY: help install hooks lint format test test-integration test-e2e pre-commit \
+.PHONY: help install hooks lint format test test-integration test-e2e load-test pre-commit \
 	coverage backup restore-check nb report model build up up-ml up-obs down ps logs
 
 UV := uv run
@@ -42,6 +42,11 @@ test-integration: ## Run integration tests against the running stack (make up fi
 
 test-e2e: ## Upload a file to the running stack and wait for the result (needs a default model)
 	$(UV) pytest -m e2e
+
+# uvx: locust brings gevent and flask, which nothing else in the project needs.
+load-test: ## Load the running stack: ARGS="UploadAndWait -u 5 -t 3m" (tests/load/locustfile.py)
+	uvx --from locust==2.48.0 locust -f tests/load/locustfile.py --headless --only-summary \
+		--host $${API_URL:-http://localhost:8000} $(ARGS)
 
 # One suite is not enough: the worker is mostly covered by integration tests, audio_core by unit.
 # A floor per package, so that a well tested one does not hide another.

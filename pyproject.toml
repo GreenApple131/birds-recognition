@@ -129,6 +129,10 @@ module = ["torchaudio.*", "sklearn.*", "onnxruntime.*", "timm.*"]  # ship no typ
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
+module = ["locust.*"]  # not installed: `make load-test` runs it through uvx
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
 module = ["audio_core.*", "birdsound_common.*", "birdsound_db.*"]  # "pkg.*" also matches "pkg" itself
 # = the rest of `mypy --strict`, spelled out: `strict = true` inside an override
 # leaks to ALL modules in mypy 2.4 (verified on P0-T2), so it must not be used here.
