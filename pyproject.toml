@@ -49,6 +49,7 @@ dev = [
     "pandas-stubs>=3.1.2.261202",
     "pre-commit>=4.7.0",
     "pytest>=8",
+    "pytest-cov>=6",
     "pytest-github-actions-annotate-failures>=0.4.3",
     "python-dotenv>=1.2.4",
     "ruff>=0.17.4",
@@ -64,6 +65,16 @@ markers = [
     "e2e: full flow through HTTP against docker compose",
     "ml: ML checks (overfit, parity, determinism)",
 ]
+
+# --- Coverage: `make test ARGS=--cov`, then `make coverage` checks the floors ---
+[tool.coverage.run]
+# birdsound_ml is not here: its command-line parts need the datasets, which CI does not have
+source_pkgs = ["audio_core", "birdsound_common", "birdsound_db", "birdsound_api", "birdsound_worker"]
+relative_files = true  # results of different machines and directories can be combined
+
+[tool.coverage.report]
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:"]
 
 # --- Ruff: linter + formatter (one tool instead of flake8 + isort + black + pyupgrade) ---
 [tool.ruff]

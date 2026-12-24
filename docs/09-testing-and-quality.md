@@ -116,20 +116,22 @@ flowchart LR
 | Job | Що робить | Залежить від |
 |---|---|---|
 | `lint` | `uv sync --locked` (падає, якщо `uv.lock` застарів) → `make lint` (ruff check, ruff format --check, mypy) → решта хуків pre-commit (гігієна файлів, приватні ключі, заборона аудіо й ML-артефактів) | — |
-| `unit` | `uv sync --locked` → `make test` (конфіг з `.env.example`, без сервісів) | — |
-| `build` | образи `api` і `worker` під linux/amd64 (`docker buildx`, без push) з кешем шарів `type=gha`; smoke: імпорти, torch `+cpu`, ffmpeg | `lint`, `unit` |
+| `unit` | `uv sync --locked` → `make test` з вимірюванням покриття (конфіг з `.env.example`, без сервісів) | — |
+| `build` | образи `api` і `worker` під linux/amd64 (`docker buildx`, без push) з кешем шарів `type=gha`; smoke: імпорти, torch `+cpu`, ffmpeg; далі ці ж образи як запущений стек: інтеграційні та e2e тести, пороги покриття | `lint`, `unit` |
 
 - **Кеш:** `astral-sh/setup-uv` зберігає `~/.cache/uv` з ключем «ОС + архітектура + Python + хеш `uv.lock`», pre-commit — `~/.cache/pre-commit` з ключем за хешем `.pre-commit-config.yaml`, Docker — шари BuildKit (`mode=max`, разом із builder-стейджем, у якому venv з torch).
 - **Безпека:** `permissions: contents: read`; actions закріплені за SHA коміту з коментарем-версією; checkout без збереження токена (`persist-credentials: false`). `.github/dependabot.yml` щотижня відкриває один згрупований PR з оновленням actions і пропускає релізи, молодші за 7 днів (`cooldown`).
 - **Версії:** uv 0.14.0 (як в образі Docker), Python 3.13 (managed uv), раннер `ubuntu-24.04` (закріплений, а не `ubuntu-latest`, щоб оновлення образу раннера не ламало збірку несподівано).
 - Повторний push у той самий PR скасовує застарілий прогін (`concurrency`); прогони на `main` завжди доходять до кінця.
-- Ще не зроблено: job `integration` з compose і покриття — [P8-T1](08-detailed-plan.md#p8-t1-покриття-тестами-та-інтеграція-в-ci); публікація образів у GHCR — фаза 8; захист гілки `main` (обов'язкові перевірки `lint`/`unit`/`build`) налаштовує автор у GitHub → Settings → Branches після першого прогону, коли назви перевірок уже відомі.
+- **Покриття (P8-T1):** `unit` передає свої дані в `build` артефактом, `make coverage` зводить їх з інтеграційними й перевіряє поріг кожного пакета окремо; таблиця — у summary прогону. Окремого job `integration` немає: образи вже лежать на раннері `build`, передавати їх далі довше, ніж запустити тести на місці. Локально: `make test ARGS=--cov`, `make test-integration ARGS=--cov`, `make coverage`. `birdsound_ml` не рахуємо: його команди потребують датасету.
+- **Незмінність моделі:** паритет torch ↔ ONNX (`test_verify_export.py`), ознак із librosa (`test_features.py`) і зафіксований `config_hash` (`test_preprocessing_config.py`) перевіряє job `unit`.
+- Ще не зроблено: публікація образів у GHCR — фаза 8; захист гілки `main` (обов'язкові перевірки `lint`/`unit`/`build`) налаштовує автор у GitHub → Settings → Branches після першого прогону, коли назви перевірок уже відомі.
 
 | Правило | Значення |
 |---|---|
-| Гілки | `main` захищена; зміни через PR; обов'язкові перевірки `lint`, `unit`, `build`, `integration` |
+| Гілки | `main` захищена; зміни через PR; обов'язкові перевірки `lint`, `unit`, `build` |
 | Типи | mypy strict для `packages/*`, звичайний для `apps/*` |
-| Покриття | ≥ 80 % `audio_core`, ≥ 70 % `api`/`worker` (звіт у PR) |
+| Покриття | ≥ 80 % `audio_core`, ≥ 70 % `api`/`worker` (CI падає; звіт у summary прогону) |
 | Ноутбуки | `nbstripout`; виконання ключових ноутбуків — ручне (дані не в CI) |
 | Залежності | `uv.lock` у git; Dependabot для GitHub Actions (щотижня, P0-T5). Python-пакети — поки вручну (`uv lock --upgrade`): Dependabot погано працює з uv workspace і explicit-індексом `pytorch-cpu` |
 

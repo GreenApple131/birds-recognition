@@ -73,6 +73,7 @@
 | **P6-T1…T9** Бекенд | ✅ | api: `routers/`, `services.py` (`Services`), `errors.py` (problem+json); `access.py` (що видно відвідувачу); worker: `analysis.py`, `reaper.py`, `purge.py`, `model_store.py`; спільні зміни стану — `birdsound_db.analyses`; тести — `make test-integration` (окрема тимчасова база), `make test-e2e` |
 | **P7-T6…T8** Акаунти, історія, відгуки | ✅ | `feedback.py`, `python -m birdsound_ml.data.export_feedback <файл.csv>`; `birdsound_api/auth.py` (JWT у cookie, CSRF перевіряє `ViewerDep`), `access.py` (`visible_*` вимагає `viewer`), `history.py`; `AUTH_SECRET` обов'язковий, коли `COOKIE_SECURE=true`; локально без Docker запускати api з `COOKIE_SECURE=false` |
 | **P7-T1…T5** Сайт | ✅ | `apps/web/{templates,static}`, `birdsound_api/{rendering,messages}.py`, `routers/pages.py`; чужий JS — у `static/vendor` (без CDN, не форматувати); CSP забороняє inline-скрипти й `eval`; обрис хвилі рахує worker (`audio_core.waveform`). Firefox ще не перевірено; приклади співу — `python -m birdsound_ml.data.publish_examples` (S3 + таблиця `species`) |
+| **P8-T1** Покриття | ✅ | `make test ARGS=--cov`, `make test-integration ARGS=--cov`, `make coverage`; пороги 80/70/70 % перевіряє CI (job `build`) |
 
 **Git-процес:** коміт задачі — у `main` локально; push — лише з дозволу автора. Зміни, які треба перевірити в CI (як P0-T5), — гілка + PR; PR відкриває і мерджить автор (`gh` немає, стан CI — через публічний API).
 
@@ -87,9 +88,9 @@ uv python install 3.13
 git clone <repo-url> && cd birds-recognition
 uv sync
 make install             # uv sync + pre-commit install
-make lint && make test   # очікується: 380+ passed
+make lint && make test   # очікується: 430+ passed
 cp .env.example .env     # без нього make up підкаже те саме
-make up && make test-integration   # Docker Desktop має бути запущений; 60+ passed
+make up && make test-integration   # Docker Desktop має бути запущений; 110+ passed
 
 # ML-дані не в git: відтворити локально (потрібен XC_API_KEY у .env — ключ з акаунта xeno-canto автора)
 uv run python -m birdsound_ml.data.fetch_metadata   # ~4.5 хв, 176 запитів; повторно — з кешу, 0 запитів

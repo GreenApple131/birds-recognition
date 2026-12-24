@@ -1,7 +1,7 @@
 # Developer entry points. `make` (no target) lists them.
 .DEFAULT_GOAL := help
 .PHONY: help install hooks lint format test test-integration test-e2e pre-commit \
-	nb report model build up up-ml up-obs down ps logs
+	coverage nb report model build up up-ml up-obs down ps logs
 
 UV := uv run
 # --env-file: .env sits in the repo root, while compose would look for it next to compose.yml.
@@ -34,14 +34,23 @@ format: ## Auto-fix lint issues and format code
 	$(UV) ruff check --fix .
 	$(UV) ruff format .
 
-test: ## Run unit tests (integration/e2e need docker compose)
-	$(UV) pytest -m "not integration and not e2e"
+test: ## Run unit tests (integration/e2e need docker compose); ARGS=--cov measures coverage
+	COVERAGE_FILE=.coverage.unit $(UV) pytest -m "not integration and not e2e" $(ARGS)
 
 test-integration: ## Run integration tests against the running stack (make up first)
-	$(UV) pytest -m integration
+	COVERAGE_FILE=.coverage.integration $(UV) pytest -m integration $(ARGS)
 
 test-e2e: ## Upload a file to the running stack and wait for the result (needs a default model)
 	$(UV) pytest -m e2e
+
+# One suite is not enough: the worker is mostly covered by integration tests, audio_core by unit.
+# A floor per package, so that a well tested one does not hide another.
+coverage: ## Combine the coverage of both suites and check the floors
+	$(UV) coverage combine --keep .coverage.unit .coverage.integration
+	$(UV) coverage report
+	$(UV) coverage report --include="packages/audio_core/*" --fail-under=80 --format=total
+	$(UV) coverage report --include="apps/api/*" --fail-under=70 --format=total
+	$(UV) coverage report --include="apps/worker/*" --fail-under=70 --format=total
 
 # Runs a clean kernel from top to bottom. The .ipynb stays without outputs (nbstripout); the
 # rendered page goes to ml/reports/NB.html (gitignored: it embeds images), figures next to it.
