@@ -142,9 +142,9 @@ def draw_curves(history: pd.DataFrame, best_epoch: int) -> plt.Figure:
     right.annotate(
         f"епоха {best_epoch}: {best:.3f}",
         (best_epoch, best),
-        xytext=(-6, -14),
+        xytext=(0, -18),
         textcoords="offset points",
-        ha="right",
+        ha="center",
     )
     right.set(title="macro-mAP на val (вікна)", xlabel="епоха", ylim=(0, 1))
     return figure
@@ -170,7 +170,7 @@ def draw_calibration(windows: Predictions) -> plt.Figure:
     filled = result.count > 0
     figure, ax = plt.subplots(figsize=(4.2, 3.8))
     ax.plot([0, 1], [0, 1], color=MUTED, linewidth=1, linestyle="--")
-    ax.text(0.97, 0.9, "ідеал", color=MUTED, ha="right", fontsize=8, rotation=42)
+    ax.text(0.62, 0.54, "ідеал", color=MUTED, ha="center", fontsize=8, rotation=42)
     sizes = 12 + 160 * result.count[filled] / result.count.max()
     ax.plot(result.confidence[filled], result.accuracy[filled], color=BLUE)
     ax.scatter(result.confidence[filled], result.accuracy[filled], s=sizes, color=BLUE)
