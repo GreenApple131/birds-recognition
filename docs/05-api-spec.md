@@ -67,7 +67,7 @@
 |---|---|---|
 | `POST /api/v1/recordings` | MVP | Завантаження аудіо |
 | `GET /api/v1/recordings/{recording_id}` | MVP | Метадані запису |
-| `GET /api/v1/recordings/{recording_id}/audio` | v1 | `307` на presigned URL (оригінал або превʼю) |
+| `GET /api/v1/recordings/{recording_id}/audio` | v1 | `307` на presigned URL MP3-копії; `404`, поки її немає. Оригінал не віддається: у файлах із телефона бувають координати |
 | `DELETE /api/v1/recordings/{recording_id}` | v1 | Видалення (лише власник) |
 | `POST /api/v1/recordings/{recording_id}/analyses` | MVP | Запуск аналізу |
 | `GET /api/v1/analyses/{analysis_id}` | MVP | Статус + результат |

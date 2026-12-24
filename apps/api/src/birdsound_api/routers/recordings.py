@@ -6,10 +6,10 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from birdsound_api.access import visible_recording
 from birdsound_api.analyses import new_analysis, require_model
 from birdsound_api.errors import ApiError, not_found
 from birdsound_api.idempotency import IdempotencyKey, once
@@ -88,7 +88,7 @@ async def upload_recording(
 
 @router.get("/{recording_id}", dependencies=[Depends(limit_requests)])
 def get_recording(recording_id: uuid.UUID, db: DbDep) -> RecordingOut:
-    return RecordingOut.model_validate(_visible(db, recording_id))
+    return RecordingOut.model_validate(visible_recording(db, recording_id))
 
 
 @router.get(
@@ -98,16 +98,12 @@ def get_recording(recording_id: uuid.UUID, db: DbDep) -> RecordingOut:
     response_class=RedirectResponse,
 )
 def get_audio(recording_id: uuid.UUID, db: DbDep, services: ServicesDep) -> str:
-    """The MP3 copy once the worker has made it: not every browser plays FLAC or WebM."""
-    recording = _visible(db, recording_id)
-    return services.media.presign_get(recording.preview_key or recording.storage_key)
-
-
-def _visible(db: Session, recording_id: uuid.UUID) -> Recording:
-    recording = db.get(Recording, recording_id)
-    if recording is None or recording.deleted_at is not None:
-        raise not_found("Recording")
-    return recording
+    """The MP3 copy, once the worker has made it. Never the original: anyone with the link can
+    listen, and phones write the place of the recording into the file."""
+    recording = visible_recording(db, recording_id)
+    if recording.preview_key is None:
+        raise not_found("Audio")
+    return services.media.presign_get(recording.preview_key)
 
 
 def _receive(

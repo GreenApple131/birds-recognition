@@ -39,6 +39,13 @@ def analyze_recording(self: Any, analysis_id: str) -> None:
         ) from error
 
 
+@shared_task(name="birdsound_worker.tasks.purge_expired_recordings")
+def purge_expired_recordings() -> None:
+    from birdsound_worker.purge import purge_expired
+
+    purge_expired(runtime())
+
+
 @shared_task(name="birdsound_worker.tasks.reap_stuck_analyses")
 def reap_stuck_analyses() -> None:
     from birdsound_worker.reaper import reap

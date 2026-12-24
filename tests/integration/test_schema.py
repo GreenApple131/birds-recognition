@@ -12,9 +12,11 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import URL, Engine, create_engine, func, inspect, select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
+from birdsound_common.settings import PostgresSettings, load_settings
+from birdsound_db.connection import make_engine
 from birdsound_db.migrate import alembic_config
 from birdsound_db.models import (
     Analysis,
@@ -152,6 +154,14 @@ def test_one_unfinished_analysis_per_model(session: Session, analysis: Analysis)
     session.add(Analysis(**again))
     with pytest.raises(IntegrityError, match="uq_analyses_unfinished"):
         session.flush()
+
+
+def test_errors_do_not_show_the_data() -> None:
+    engine = make_engine(load_settings(PostgresSettings))
+    with engine.connect() as connection, pytest.raises(DBAPIError) as error:
+        connection.execute(text("SELECT CAST(:name AS integer)"), {"name": "my garden.mp3"})
+    engine.dispose()
+    assert "parameters hidden" in str(error.value)
 
 
 def test_only_one_default_model(session: Session) -> None:

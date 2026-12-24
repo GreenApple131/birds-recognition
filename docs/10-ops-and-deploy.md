@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | `api` | власний, ціль `api` (`python:3.13-slim-trixie` + ffmpeg) | 8000 | default | uvicorn, 2 процеси; healthcheck `/health` |
 | `worker` | власний, ціль `worker` (+ CPU-only torch; onnxruntime — у фазі 5) | 9808 (metrics, фаза 8) | default | Celery, `--concurrency=2`; healthcheck `celery inspect ping` |
-| `beat` | образ worker | — | default | heartbeat кожні 30 с (P0-T3); reaper, `purge_expired` — фаза 6; healthcheck — свіжість liveness-файлу |
+| `beat` | образ worker | — | default | heartbeat кожні 30 с; reaper щохвилини; `purge_expired_recordings` щогодини; healthcheck — свіжість liveness-файлу |
 | `migrate` | образ api | — | default | `python -m birdsound_db.migrate` (= `alembic upgrade head`), one-shot |
 | `postgres` | `postgres:18.7-trixie` | **5433** → 5432 | default | volume `pgdata` на `/var/lib/postgresql`; init-скрипт створює БД `mlflow` |
 | `redis` | `redis:8.12-trixie` | 6379 | default | лише брокер: AOF і RDB вимкнено (черга відновлюється reaper-ом) |

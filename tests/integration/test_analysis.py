@@ -29,6 +29,7 @@ from birdsound_db.models import Analysis, AnalysisStatus, Detection, ModelVersio
 from birdsound_worker import startup
 from birdsound_worker.analysis import MAX_ATTEMPTS, Outcome, run_analysis
 from birdsound_worker.model_store import ModelMismatchError
+from birdsound_worker.purge import purge_expired
 from birdsound_worker.reaper import reap
 from birdsound_worker.runtime import Runtime
 from birdsound_worker.settings import WorkerSettings
@@ -187,8 +188,7 @@ def test_pictures_and_preview_for_the_page(
     page = f"/api/v1/analyses/{analysis_id}"
     audio = f"{UPLOADS}/{_state(client, analysis_id)['recording_id']}/audio"
     assert client.get(f"{page}/spectrogram", follow_redirects=False).status_code == 404
-    original = client.get(audio, follow_redirects=False).headers["location"]
-    assert "/original.mp3?" in original
+    assert client.get(audio, follow_redirects=False).status_code == 404  # never the original
 
     run_analysis(worker, analysis_id, "task")
     spectrogram = AnalysisOut.model_validate(_state(client, analysis_id)).spectrogram
@@ -450,6 +450,51 @@ async def test_stream_follows_the_analysis(services: Services) -> None:
     with pytest.raises(StopAsyncIteration):
         await anext(stream)
     await redis.aclose()
+
+
+# --- expired recordings ---------------------------------------------------------------------
+
+
+def test_expired_recording_is_gone_and_then_purged(
+    client: TestClient, services: Services, worker: Runtime, analysis_id: uuid.UUID
+) -> None:
+    run_analysis(worker, analysis_id, "task")
+    recording_id = uuid.UUID(str(_state(client, analysis_id)["recording_id"]))
+    recording = f"{UPLOADS}/{recording_id}"
+    assert purge_expired(worker) == 0
+    with services.sessions.begin() as db:
+        db.get_one(Recording, recording_id).expires_at = datetime.now(UTC)
+
+    # invisible at once, whenever the clean-up comes
+    for path in (recording, f"{recording}/audio", f"/api/v1/analyses/{analysis_id}"):
+        assert client.get(path, follow_redirects=False).status_code == 404
+    assert client.post(f"{recording}/analyses").status_code == 404
+
+    assert purge_expired(worker) == 1
+    with services.sessions() as db:
+        assert db.get(Recording, recording_id) is None
+        assert db.get(Analysis, analysis_id) is None
+    for folder in (f"recordings/{recording_id}/", f"analyses/{analysis_id}/"):
+        assert services.media.delete_prefix(folder) == 0  # nothing was left to delete
+
+
+def test_purge_keeps_the_row_while_the_storage_is_down(
+    client: TestClient,
+    services: Services,
+    worker: Runtime,
+    analysis_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(*_: object) -> None:
+        raise StorageError("connection refused")
+
+    recording_id = uuid.UUID(str(_state(client, analysis_id)["recording_id"]))
+    with services.sessions.begin() as db:
+        db.get_one(Recording, recording_id).deleted_at = datetime.now(UTC)
+    with monkeypatch.context() as outage:
+        outage.setattr(ObjectStorage, "delete_prefix", broken)
+        assert purge_expired(worker) == 0
+    assert purge_expired(worker) == 1
 
 
 # --- the model -----------------------------------------------------------------------------

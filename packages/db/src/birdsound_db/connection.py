@@ -28,5 +28,7 @@ def make_engine(settings: PostgresSettings) -> Engine:
         database_url(settings),
         # a connection that died while idle (database restart) is replaced, not handed out
         pool_pre_ping=True,
+        # errors end up in the logs: without the file names and session ids of the query
+        hide_parameters=True,
         connect_args={"connect_timeout": 5},
     )
