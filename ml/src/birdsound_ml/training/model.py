@@ -25,10 +25,11 @@ class BirdCNN(nn.Module):
         *,
         channels: tuple[int, ...] = (32, 64, 128, 256),
         dropout: float = 0.3,
+        pooling: str = "avg",
     ) -> None:
         super().__init__()
         self.blocks = nn.Sequential(*(_block(a, b) for a, b in itertools.pairwise((1, *channels))))
-        self.pool = nn.AdaptiveAvgPool2d(1)
+        self.pool = nn.AdaptiveAvgPool2d(1) if pooling == "avg" else AvgMaxPool()
         self.head = nn.Sequential(
             nn.Flatten(), nn.Dropout(dropout), nn.Linear(channels[-1], num_classes)
         )
@@ -36,6 +37,14 @@ class BirdCNN(nn.Module):
     def forward(self, features: torch.Tensor) -> torch.Tensor:
         logits: torch.Tensor = self.head(self.pool(self.blocks(features)))
         return logits
+
+
+class AvgMaxPool(nn.Module):
+    """Average plus maximum over the whole map: a call of 0.3 s is lost in the average of 5 s,
+    but not in the maximum. Their sum keeps the size of the last layer."""
+
+    def forward(self, maps: torch.Tensor) -> torch.Tensor:
+        return maps.mean(dim=(2, 3), keepdim=True) + maps.amax(dim=(2, 3), keepdim=True)
 
 
 def _block(inputs: int, outputs: int) -> nn.Sequential:
@@ -50,7 +59,9 @@ def _block(inputs: int, outputs: int) -> nn.Sequential:
 def build_model(config: ModelConfig, outputs: int, *, pretrained: bool = True) -> nn.Module:
     """``pretrained=False`` skips the download when a checkpoint brings its own weights."""
     if config.architecture == "birdcnn":
-        return BirdCNN(outputs, channels=config.channels, dropout=config.dropout)
+        return BirdCNN(
+            outputs, channels=config.channels, dropout=config.dropout, pooling=config.pooling
+        )
     # in_chans=1: timm sums the weights of the three colour channels of the first layer
     model: nn.Module = timm.create_model(
         config.architecture,

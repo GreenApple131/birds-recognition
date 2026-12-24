@@ -15,6 +15,8 @@ class ModelConfig(BaseModel):
     # birdcnn is ours, from scratch. The others come from timm, pretrained on ImageNet photos
     architecture: Literal["birdcnn", "efficientnet_b0", "resnet18"] = "birdcnn"
     channels: tuple[int, ...] = (32, 64, 128, 256)  # birdcnn only
+    # birdcnn only. avgmax adds the strongest moment of the window to its average
+    pooling: Literal["avg", "avgmax"] = "avg"
     dropout: float = Field(default=0.3, ge=0, lt=1)
     frozen_backbone: bool = False  # train only the last layer of a pretrained model
 

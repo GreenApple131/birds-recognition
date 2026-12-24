@@ -1,0 +1,5 @@
+# Hypothesis: calls are found half as often as songs (P3-T5) because a short call dissolves in
+# the average over the window. The maximum keeps the strongest moment.
+name: pool_avgmax
+model:
+  pooling: avgmax

@@ -6,7 +6,7 @@ from torch.nn.functional import binary_cross_entropy_with_logits
 
 from birdsound_ml.training.config import ModelConfig
 from birdsound_ml.training.loss import masked_bce
-from birdsound_ml.training.model import BirdCNN, build_model, head_parameters
+from birdsound_ml.training.model import AvgMaxPool, BirdCNN, build_model, head_parameters
 from birdsound_ml.training.overfit import overfit_batch
 
 
@@ -31,6 +31,18 @@ def test_prediction_does_not_depend_on_the_other_windows_of_the_batch() -> None:
     model = BirdCNN(15).eval()
     batch = torch.randn(4, 1, 128, 501)
     torch.testing.assert_close(model(batch)[2:3], model(batch[2:3]), atol=1e-5, rtol=1e-5)
+
+
+def test_avgmax_pooling_notices_a_short_event() -> None:
+    """The same strength in 1 of 248 cells: the average hardly moves, the maximum does."""
+    quiet = torch.zeros(1, 1, 8, 31)
+    call = quiet.clone()
+    call[0, 0, 3, 12] = 1.0
+    assert (AvgMaxPool()(call) - AvgMaxPool()(quiet)).item() == pytest.approx(1 + 1 / 248)
+
+    model = build_model(ModelConfig(pooling="avgmax"), 15)
+    assert model(torch.randn(2, 1, 128, 501)).shape == (2, 15)
+    assert sum(p.numel() for p in model.parameters()) == 392_655
 
 
 def test_masked_bce_ignores_unknown_labels() -> None:
