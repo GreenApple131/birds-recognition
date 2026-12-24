@@ -569,3 +569,14 @@ def test_damaged_download_is_noticed(
     with pytest.raises(ModelMismatchError, match="checksum"):
         fresh.models.fetch(wrong)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_the_message_carries_the_request_id(
+    client: TestClient, services: Services, dummy_model: ModelVersion, make_audio: AudioFactory
+) -> None:
+    """Read straight from Redis: no worker listens to the queue of the tests."""
+    file = {"file": ("a.wav", make_audio("a.wav", seconds=3.0).read_bytes())}
+    answer = client.post("/api/v1/recordings", files=file, headers={"X-Request-ID": "abc-3"})
+    assert answer.status_code == 201
+    (message,) = services.redis.lrange("celery", 0, -1)
+    assert json.loads(message)["headers"]["request_id"] == "abc-3"

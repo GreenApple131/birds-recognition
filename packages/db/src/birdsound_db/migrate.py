@@ -11,7 +11,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import URL
 
-from birdsound_common.settings import PostgresSettings, load_settings
+from birdsound_common.logs import configure_logging
+from birdsound_common.settings import LogSettings, PostgresSettings, load_settings
 from birdsound_db.connection import database_url
 
 SCRIPT_LOCATION = "birdsound_db:migrations"
@@ -30,7 +31,7 @@ def alembic_config(url: URL) -> Config:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    configure_logging("migrate", load_settings(LogSettings).log_format)
     url = database_url(load_settings(PostgresSettings))
     logger.info("migrating %s", url)  # URL's str() hides the password
     command.upgrade(alembic_config(url), "head")

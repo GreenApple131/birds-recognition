@@ -8,17 +8,20 @@ What the reliability settings mean together: docs/10-ops-and-deploy.md.
 
 import logging
 import shutil
+import sys
 from typing import Any
 
 from celery import Celery
 from celery.signals import (
     beat_init,
     before_task_publish,
+    setup_logging,
     worker_init,
     worker_process_init,
     worker_ready,
 )
 
+from birdsound_common.logs import configure_logging
 from birdsound_worker import runtime
 from birdsound_worker.healthcheck import BEAT_LIVENESS_FILE
 from birdsound_worker.settings import WorkerSettings
@@ -78,6 +81,13 @@ def create_celery_app(settings: WorkerSettings) -> Celery:
 
 
 # Signal handlers are global (not bound to one app): connected once, at import.
+
+
+@setup_logging.connect
+def _configure_logging(**_: Any) -> None:
+    """With a receiver for this signal Celery leaves logging alone."""
+    service = "beat" if "beat" in sys.argv else "worker"
+    configure_logging(service, runtime.current_settings().log_format)
 
 
 def _touch_beat_liveness_file(**_: Any) -> None:

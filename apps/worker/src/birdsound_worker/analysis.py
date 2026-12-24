@@ -103,8 +103,17 @@ def run_analysis(runtime: Runtime, analysis_id: uuid.UUID, task_id: str) -> Outc
         logger.exception("analysis %s: unexpected error", analysis_id)
         return _fail(runtime, analysis, "internal_error", "Something went wrong.")
     _count(results, analysis.model_version.labels)
-    STAGE_DURATION.labels("total").observe(time.perf_counter() - started)
-    logger.info("analysis %s: done, %d detections", analysis_id, len(results.findings.detections))
+    duration = time.perf_counter() - started
+    STAGE_DURATION.labels("total").observe(duration)
+    logger.info(
+        "analysis done",
+        extra={
+            "duration_ms": round(duration * 1000),
+            "audio_s": round(results.findings.duration_s, 1),
+            "detections": len(results.findings.detections),
+            "model_version": analysis.model_version.version,
+        },
+    )
     return Outcome.DONE
 
 
@@ -282,6 +291,10 @@ def _fail(runtime: Runtime, analysis: Analysis, code: str, message: str) -> Outc
     except ClaimLostError:
         return Outcome.SKIPPED
     ANALYSES.labels("failed", code).inc()
+    logger.warning(
+        "analysis failed",
+        extra={"error_code": code, "model_version": analysis.model_version.version},
+    )
     return Outcome.FAILED
 
 

@@ -12,16 +12,20 @@ from fastapi.staticfiles import StaticFiles
 
 from birdsound_api import __version__
 from birdsound_api.errors import install_error_handlers
-from birdsound_api.metrics import MetricsMiddleware
+from birdsound_api.metrics import RequestMonitor
 from birdsound_api.request_id import RequestIdMiddleware
 from birdsound_api.routers import accounts, analyses, pages, recordings, service, species
 from birdsound_api.services import Services
 from birdsound_api.settings import ApiSettings
+from birdsound_common.logs import configure_logging
 from birdsound_common.settings import load_settings
 
 
 def create_app(settings: ApiSettings | None = None) -> FastAPI:
-    services = Services.connect(settings or load_settings(ApiSettings))
+    if settings is None:  # started by a server; tests pass settings and keep their own logging
+        settings = load_settings(ApiSettings)
+        configure_logging("api", settings.log_format)
+    services = Services.connect(settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -30,7 +34,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
 
     app = FastAPI(title="BirdSound ID", version=__version__, lifespan=lifespan)
     app.state.services = services
-    app.add_middleware(MetricsMiddleware)
+    app.add_middleware(RequestMonitor)
     app.add_middleware(RequestIdMiddleware)
     install_error_handlers(app)
     app.include_router(service.router)

@@ -7,6 +7,7 @@ from celery import Celery
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from structlog.contextvars import get_contextvars
 
 from birdsound_api.errors import ApiError
 from birdsound_api.schemas import AnalysisResultOut, DetectionOut, SpeciesResultOut
@@ -28,7 +29,9 @@ class TaskQueue:
         )
 
     def send_analysis(self, analysis_id: uuid.UUID) -> None:
-        self._celery.send_task(ANALYZE_TASK, args=[str(analysis_id)], retry=False)
+        """The request id goes along, so one search finds the lines of both services."""
+        headers = {"request_id": get_contextvars().get("request_id")}
+        self._celery.send_task(ANALYZE_TASK, args=[str(analysis_id)], headers=headers, retry=False)
 
     def close(self) -> None:
         self._celery.close()

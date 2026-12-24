@@ -7,6 +7,7 @@ dependencies = [
     "boto3>=1.45.5",
     "prometheus-client>=0.23",
     "pydantic-settings>=2.16.4",
+    "structlog>=25",
 ]
 
 [build-system]

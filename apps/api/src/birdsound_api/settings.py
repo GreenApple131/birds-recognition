@@ -5,13 +5,13 @@ from typing import Self
 
 from pydantic import Field, PositiveFloat, PositiveInt, SecretStr, model_validator
 
-from birdsound_common.settings import PostgresSettings, RedisSettings, S3Settings
+from birdsound_common.settings import LogSettings, PostgresSettings, RedisSettings, S3Settings
 
 # public, so good for a developer machine only
 DEV_AUTH_SECRET = "development-only-secret-do-not-deploy"
 
 
-class ApiSettings(PostgresSettings, RedisSettings, S3Settings):
+class ApiSettings(PostgresSettings, RedisSettings, S3Settings, LogSettings):
     """Limits are product decisions (docs/02-functional-spec.md), hence the defaults here."""
 
     max_upload_bytes: PositiveInt = 50 * 1024 * 1024

@@ -130,7 +130,26 @@ AWS SSM Parameter Store (SecureString) → скрипт деплою ренде�
 
 ### Логи
 
-structlog → JSON у stdout → Docker json-file driver з ротацією (`max-size: 10m`, `max-file: 5`). Поля: `ts`, `level`, `service`, `event`, `request_id`, `analysis_id`, `model_version`, `duration_ms`. На AWS — опційно CloudWatch Logs agent ([open-questions Q-09](open-questions.md)). Аудіо і PII в логи не пишуться.
+Кожен рядок у stdout — один JSON-об'єкт; Docker зберігає їх з ротацією (`max-size: 10m`, `max-file: 5`). Формат задає `birdsound_common.logs.configure_logging`: код пише у звичайний `logging`, а structlog лише форматує, тому рядки uvicorn, Celery і SQLAlchemy мають той самий вигляд. Для термінала є `LOG_FORMAT=text`.
+
+| Поле | Звідки |
+|---|---|
+| `ts`, `level`, `service`, `logger`, `event` | є завжди |
+| `request_id` | з `X-Request-ID` або новий; іде з api у worker у заголовку задачі |
+| `analysis_id`, `recording_id` | з адреси запиту; у worker-і — на всіх рядках задачі |
+| `method`, `route`, `status`, `duration_ms` | рядок `request`, один на запит |
+| `model_version`, `audio_s`, `detections`, `error_code` | рядки `analysis done` і `analysis failed` |
+| `exception` | traceback у тому самому рядку |
+
+**Як знайти, що сталося:** користувач бачить `request_id` на сторінці помилки.
+
+```bash
+docker compose -f infra/compose/compose.yml logs --no-log-prefix api worker | grep '"abc123"'
+```
+
+**Чого в логах немає:** аудіо, пошти, адреси клієнта, query-рядка. Тому власний рядок uvicorn про запит вимкнено. Успішні `/health`, `/ready`, `/metrics` не логуються: їх питають кожні кілька секунд. `recording_id` анонімного запису відкриває його сторінку, тож доступ до логів — лише для адміністратора.
+
+На AWS — опційно CloudWatch Logs agent ([open-questions Q-09](open-questions.md)).
 
 ### Метрики (Prometheus)
 
@@ -154,7 +173,19 @@ Bucket-и гістограми тривалості: `0.05, 0.1, 0.25, 0.5, 1, 2
 
 ### Grafana-дашборд «BirdSound Overview»
 
-Ряди: **API** (RPS, 4xx/5xx, p95), **Аналізи** (throughput, p50/p95 за стадіями, частка `failed`, черга і час очікування), **Модель** (розподіл `max_confidence`, частка порожніх результатів, детекції по видах, активна версія), **Ресурси** (CPU/пам'ять контейнерів — node-exporter/cAdvisor, опційно).
+`make up-obs` → http://localhost:3000 (`admin`, пароль — `GRAFANA_ADMIN_PASSWORD`). Дашборд лежить у git: `infra/grafana/provisioning/dashboards/overview.json`. Щоб змінити панель, відредагуй її в Grafana, експортуй JSON і заміни файл: зміна, збережена лише в Grafana, зникне після перезапуску. Тест `test_dashboard.py` перевіряє, що кожна метрика з дашборда є в коді.
+
+| Ряд | Панелі |
+|---|---|
+| Зараз | черга, частка невдалих аналізів, частка 5xx, кількість аналізів, активна модель |
+| API | запити за статусом, p95 за маршрутом, відхилені файли за кодом |
+| Аналізи | p50/p95 разом і за стадіями, очікування й довжина черги, результати, хвилин звуку за хвилину |
+| Модель | знайдені види, розподіл найвищої впевненості, частка записів без птахів |
+
+![Дашборд BirdSound Overview](images/grafana-overview.png)
+
+- Лічильники за період можуть показати 39 замість 40: `increase()` не бачить приросту до першого збору нового ряду. Точні числа — у базі.
+- CPU й пам'ять контейнерів (cAdvisor) — на AWS, разом з алертами (P8-T7).
 
 ### Алерти
 

@@ -80,12 +80,12 @@ COPY apps/web/ /opt/web/
 ENV WEB_DIR=/opt/web
 USER app
 EXPOSE 8000
-# --factory: uvicorn calls create_app() in each worker process (settings load there)
-CMD ["uvicorn", "birdsound_api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+CMD ["python", "-m", "birdsound_api"]
 
 # ---------------------------------------------------------------------------
 FROM runtime AS worker
 
 COPY --from=builder /opt/venv /opt/venv
 USER app
-CMD ["celery", "-A", "birdsound_worker.celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
+# --quiet: no banner, every line of the log is JSON
+CMD ["celery", "--quiet", "-A", "birdsound_worker.celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]

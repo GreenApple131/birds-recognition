@@ -15,6 +15,7 @@ x-logging: &logging
 # Settings of api/worker/beat/migrate/s3-init (birdsound_common.settings). Addresses are
 # in-network (postgres:5432, s3:9000): .env holds the host ones (localhost:5433, ...).
 x-app-env: &app-env
+  LOG_FORMAT: json
   POSTGRES_HOST: postgres
   POSTGRES_PORT: "5432"
   POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env, see .env.example}
@@ -118,7 +119,7 @@ services:
     image: birdsound-worker:${IMAGE_TAG:-dev}
     build: *worker-build
     init: true
-    command: ["celery", "-A", "birdsound_worker.celery_app", "beat", "--loglevel=INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    command: ["celery", "--quiet", "-A", "birdsound_worker.celery_app", "beat", "--loglevel=INFO", "--schedule", "/tmp/celerybeat-schedule"]
     environment: *app-env
     depends_on:
       redis:

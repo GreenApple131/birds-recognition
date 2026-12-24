@@ -20,6 +20,8 @@ from typing import Any, Self
 from pydantic import HttpUrl, RedisDsn, SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from birdsound_common.logs import LogFormat
+
 ENV_FILE = ".env"
 
 
@@ -39,6 +41,12 @@ class ServiceSettings(BaseSettings):
         env_ignore_empty=True,
         frozen=True,
     )
+
+
+class LogSettings(ServiceSettings):
+    """``text`` is easier to read in a terminal; whatever collects the logs needs ``json``."""
+
+    log_format: LogFormat = "json"
 
 
 class PostgresSettings(ServiceSettings):

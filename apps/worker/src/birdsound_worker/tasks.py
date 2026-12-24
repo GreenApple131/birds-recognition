@@ -4,17 +4,18 @@
 module-level ``app``: this module stays importable without configuration.
 """
 
+import logging
 import os
 import uuid
 from typing import Any
 
 from celery import shared_task
-from celery.utils.log import get_task_logger
+from structlog.contextvars import bound_contextvars
 
 from birdsound_db.analyses import ANALYZE_TASK
 from birdsound_worker.runtime import runtime
 
-logger = get_task_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 @shared_task(name="birdsound_worker.tasks.heartbeat")
@@ -28,8 +29,12 @@ def analyze_recording(self: Any, analysis_id: str) -> None:
     # heavy imports (torch, onnxruntime): beat imports this module too, and never analyses
     from birdsound_worker.analysis import RETRY_DELAYS_S, TRANSIENT, run_analysis
 
+    context = {"analysis_id": analysis_id}
+    if request_id := (self.request.headers or {}).get("request_id"):
+        context["request_id"] = request_id
     try:
-        run_analysis(runtime(), uuid.UUID(analysis_id), self.request.id)
+        with bound_contextvars(**context):
+            run_analysis(runtime(), uuid.UUID(analysis_id), self.request.id)
     except TRANSIENT as error:
         # Reached with attempts left, or when even the failure could not be written down (the
         # database is down). Then the retries end here, and the reaper picks the row up later.

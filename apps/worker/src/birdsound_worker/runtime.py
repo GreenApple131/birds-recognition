@@ -61,10 +61,14 @@ def configure(settings: WorkerSettings) -> None:
     _settings = settings
 
 
-def runtime() -> Runtime:
+def current_settings() -> WorkerSettings:
     if _settings is None:
         raise RuntimeError("create_celery_app() has not run in this process")
+    return _settings
+
+
+def runtime() -> Runtime:
     pid = os.getpid()
     if pid not in _runtimes:
-        _runtimes[pid] = Runtime.connect(_settings)
+        _runtimes[pid] = Runtime.connect(current_settings())
     return _runtimes[pid]

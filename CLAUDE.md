@@ -74,6 +74,7 @@
 | **P7-T6…T8** Акаунти, історія, відгуки | ✅ | `feedback.py`, `python -m birdsound_ml.data.export_feedback <файл.csv>`; `birdsound_api/auth.py` (JWT у cookie, CSRF перевіряє `ViewerDep`), `access.py` (`visible_*` вимагає `viewer`), `history.py`; `AUTH_SECRET` обов'язковий, коли `COOKIE_SECURE=true`; локально без Docker запускати api з `COOKIE_SECURE=false` |
 | **P7-T1…T5** Сайт | ✅ | `apps/web/{templates,static}`, `birdsound_api/{rendering,messages}.py`, `routers/pages.py`; чужий JS — у `static/vendor` (без CDN, не форматувати); CSP забороняє inline-скрипти й `eval`; обрис хвилі рахує worker (`audio_core.waveform`). Firefox ще не перевірено; приклади співу — `python -m birdsound_ml.data.publish_examples` (S3 + таблиця `species`) |
 | **P8-T1** Покриття | ✅ | `make test ARGS=--cov`, `make test-integration ARGS=--cov`, `make coverage`; пороги 80/70/70 % перевіряє CI (job `build`) |
+| **P8-T3** Логи, дашборд | ✅ | `birdsound_common.logs` (JSON, `LOG_FORMAT=text` для термінала): писати у звичайний `logging`, значення — в `extra=`, текст події — константа; контекст — `structlog.contextvars`; api в образі — `python -m birdsound_api`; дашборд — `infra/grafana/provisioning/dashboards/overview.json` |
 
 **Git-процес:** коміт задачі — у `main` локально; push — лише з дозволу автора. Зміни, які треба перевірити в CI (як P0-T5), — гілка + PR; PR відкриває і мерджить автор (`gh` немає, стан CI — через публічний API).
 

@@ -1,0 +1,10 @@
+# Dashboards as code: the JSON files next to this one. To change a panel: edit it in Grafana,
+# "Export as code", replace the file (a change saved only in Grafana is overwritten on restart).
+apiVersion: 1
+
+providers:
+  - name: birdsound
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

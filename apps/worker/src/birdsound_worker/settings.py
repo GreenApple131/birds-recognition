@@ -4,10 +4,10 @@ from pathlib import Path
 
 from pydantic import PositiveFloat, PositiveInt
 
-from birdsound_common.settings import PostgresSettings, RedisSettings, S3Settings
+from birdsound_common.settings import LogSettings, PostgresSettings, RedisSettings, S3Settings
 
 
-class WorkerSettings(PostgresSettings, RedisSettings, S3Settings):
+class WorkerSettings(PostgresSettings, RedisSettings, S3Settings, LogSettings):
     # the api checks the length by the file header; here it is checked on decoded samples
     max_duration_s: PositiveFloat = 600.0
     # the default of ONNX Runtime is all cores: two analyses at once would fight for them
