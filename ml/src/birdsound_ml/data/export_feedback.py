@@ -38,6 +38,8 @@ COLUMNS = (
     "updated_at",
 )
 
+FORMULA_STARTS = tuple("=+-@＝＋－＠")  # the full-width ones count in some locales
+
 
 def feedback_rows(db: Session) -> Iterator[tuple[object, ...]]:
     heard, detected = aliased(Species), aliased(Species)
@@ -72,7 +74,7 @@ def feedback_rows(db: Session) -> Iterator[tuple[object, ...]]:
             recording.storage_key,
             feedback.user_id is None,
             recording.consent_training,
-            _harmless(feedback.comment),
+            harmless(feedback.comment),
             feedback.updated_at.isoformat(),
         )
 
@@ -87,9 +89,17 @@ def write_csv(db: Session, target: TextIO) -> int:
     return count
 
 
-def _harmless(comment: str | None) -> str | None:
-    """Spreadsheets run a cell that starts like this as a formula, and strangers write here."""
-    return f"'{comment}" if comment and comment[0] in "=+-@\t\r" else comment
+def harmless(comment: str | None) -> str | None:
+    """The comment as one line that no spreadsheet runs as a formula: strangers write here.
+
+    A cell that starts with "=" is a formula, and a new cell starts after a separator. Which one
+    depends on the locale (a semicolon in the Ukrainian Excel) and is not always the comma that
+    `csv` quotes, so the others are replaced.
+    """
+    if not comment:
+        return comment
+    line = " ".join(comment.replace(";", ",").split())
+    return f"'{line}" if line.startswith(FORMULA_STARTS) else line
 
 
 def main() -> None:
