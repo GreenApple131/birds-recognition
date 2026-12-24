@@ -1,0 +1,21 @@
+{# One form per detection; without detection_id it is about a bird that the model missed. #}
+{% set verdict = given.verdict.value if given else none %}
+<form class="feedback" hx-post="/analyses/{{ analysis_id }}/feedback" hx-swap="outerHTML">
+  {% if detection_id is not none %}
+  <input type="hidden" name="detection_id" value="{{ detection_id }}">
+  <button type="submit" name="verdict" value="correct" class="answer" title="Правильно" aria-label="Правильно"
+          aria-pressed="{{ "true" if verdict == "correct" else "false" }}">✓</button>
+  <button type="submit" name="verdict" value="incorrect" class="answer" title="Тут немає цього птаха" aria-label="Неправильно"
+          aria-pressed="{{ "true" if verdict == "incorrect" else "false" }}">✗</button>
+  {% endif %}
+  <select name="species_code" aria-label="{{ "Це інший вид" if detection_id is not none else "Кого пропущено" }}"
+          hx-post="/analyses/{{ analysis_id }}/feedback" hx-trigger="change" hx-target="closest form" hx-swap="outerHTML"
+          hx-vals='{"verdict": "other_species"}'>
+    <option value="" disabled {{ "selected" if verdict != "other_species" }}>{{ "інший вид…" if detection_id is not none else "оберіть вид…" }}</option>
+    {% for s in all_species %}
+    <option value="{{ s.code }}" {{ "selected" if given and given.species_code == s.code }}>{{ s.name_uk }}</option>
+    {% endfor %}
+    <option value="unknown" {{ "selected" if given and given.species_code == "unknown" }}>інший, не знаю який</option>
+  </select>
+  <span class="hint" role="status">{{ "Дякуємо!" if given }}</span>
+</form>

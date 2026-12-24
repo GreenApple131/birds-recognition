@@ -4,9 +4,9 @@ from datetime import datetime
 from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from birdsound_db.models import Analysis, AnalysisStatus
+from birdsound_db.models import Analysis, AnalysisStatus, FeedbackVerdict
 
 
 class RecordingOut(BaseModel):
@@ -61,6 +61,18 @@ class AnalysisResultOut(BaseModel):
     window_s: float
     hop_s: float
     species: list[SpeciesResultOut]  # the most confident first; empty: no birds
+
+
+class FeedbackCreate(BaseModel):
+    detection_id: int | None = None  # None: about the whole analysis, e.g. a missed bird
+    verdict: FeedbackVerdict
+    species_code: str | None = None  # with "other_species"; "unknown" is allowed
+    comment: str | None = Field(default=None, max_length=500)
+
+
+class FeedbackOut(FeedbackCreate):
+    id: int
+    created_at: datetime
 
 
 class AccountOut(BaseModel):

@@ -151,6 +151,20 @@ input[type="email"], input[type="password"] {
   min-height: 2rem; padding: .1rem .6rem; margin: .2rem .2rem 0 0; font-weight: 400; font-size: .9rem;
   font-variant-numeric: tabular-nums; background: transparent; color: var(--ink); border-color: var(--line);
 }
+.moment-row, .feedback { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.moment-row { margin-top: .3rem; }
+.moment-row .moment { margin: 0; min-width: 6.5rem; justify-content: center; }
+.answer {
+  min-height: 2rem; min-width: 2rem; padding: 0; justify-content: center;
+  background: transparent; color: var(--ink-soft); border-color: var(--line);
+}
+.answer[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+select {
+  font: inherit; font-size: .9rem; min-height: 2rem; max-width: 11rem; padding: 0 .4rem;
+  color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+}
+.missed p { margin-bottom: .5rem; }
+
 @media (max-width: 40rem) {
   .found thead { display: none; }
   .found tr, .found th, .found td { display: block; }

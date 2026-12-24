@@ -57,7 +57,7 @@
 
 ### Ідемпотентність
 
-`POST /recordings`, `POST /recordings/{id}/analyses`, `POST /analyses/{id}/feedback` приймають заголовок `Idempotency-Key` (UUID, генерує клієнт). Сервер зберігає `key → (hash тіла, статус, тіло відповіді)` у Redis на 24 год. Повтор з тим самим ключем і тілом → та сама відповідь (той самий `recording_id`); з іншим тілом → `409 idempotency_conflict`. Для multipart «тіло» = SHA-256 файлу + поля форми. Помилки не зберігаються: після них ключ знову вільний. Ключ не прив'язаний до cookie сесії: якщо загубилася перша відповідь, то загубилася й cookie, і повтор приходить «від іншого відвідувача».
+`POST /recordings` і `POST /recordings/{id}/analyses` приймають заголовок `Idempotency-Key` (UUID, генерує клієнт). Сервер зберігає `key → (hash тіла, статус, тіло відповіді)` у Redis на 24 год. Повтор з тим самим ключем і тілом → та сама відповідь (той самий `recording_id`); з іншим тілом → `409 idempotency_conflict`. Для multipart «тіло» = SHA-256 файлу + поля форми. Помилки не зберігаються: після них ключ знову вільний. Ключ не прив'язаний до cookie сесії: якщо загубилася перша відповідь, то загубилася й cookie, і повтор приходить «від іншого відвідувача».
 
 ### Пагінація
 
@@ -232,7 +232,7 @@ class FeedbackCreate(BaseModel):
     comment: str | None = Field(None, max_length=500)
 ```
 
-`201 Created` → `FeedbackOut` (`id`, поля запиту, `created_at`). Upsert за `(analysis_id, detection_id, user_id|anon_session)`. Помилки: `404`, `422` (detection не належить аналізу; `species_code` невідомий).
+`201 Created` → `FeedbackOut` (`id`, поля запиту, `created_at`). Upsert за `(analysis_id, detection_id, user_id|anon_session)`. Помилки: `404`, `422` `unknown_detection` (не з цього аналізу), `unknown_species` (невідомий код або код без вердикту `other_species`). `Idempotency-Key` не потрібен: повтор просто замінює попередній вердикт.
 
 ### `GET /api/v1/species` і `GET /api/v1/species/{code}`
 
@@ -263,7 +263,7 @@ class ExampleRecordingOut(BaseModel):
 Поля форми (`application/x-www-form-urlencoded`): `email`, `password`. Відповідь — `AccountOut` (`id`, `email`, `csrf_token`) і cookie `access_token` (JWT HS256 на 30 днів, `HttpOnly`, `SameSite=Lax`). Анонімні записи цього браузера переходять в акаунт і більше не мають строку. `logout` → `204`, видаляє обидві cookie.
 
 - **CSRF:** кожен запит, який щось змінює, від користувача, що увійшов, має нести заголовок `X-CSRF-Token`. Токен — у відповіді входу, в `GET /me` і в HTML-сторінках.
-- **Ліміт:** 30 спроб за 15 хв з адреси, 10 — на одну пошту.
+- **Ліміт входу за 15 хв:** 30 спроб з адреси, 10 — з адреси на одну пошту, 200 — на одну пошту звідусіль. Низький ліміт прив'язано до пари «пошта + адреса», інакше будь-хто міг би заблокувати вхід власнику. Реєстрація — 10 на годину з адреси.
 
 ### `DELETE /api/v1/recordings/{recording_id}`
 

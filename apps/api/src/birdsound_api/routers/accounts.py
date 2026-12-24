@@ -2,7 +2,6 @@
 
 import hashlib
 import uuid
-from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Query, Request, Response, status
@@ -19,7 +18,10 @@ from birdsound_db.models import User
 
 LOGIN_WINDOW_S = 15 * 60
 LOGINS_PER_ADDRESS = 30
-LOGINS_PER_EMAIL = 10
+LOGINS_PER_ACCOUNT_AND_ADDRESS = 10
+LOGINS_PER_ACCOUNT = 200
+# also slows down asking which emails have an account (ADR-0009)
+REGISTRATIONS_PER_ADDRESS = 10  # an hour
 
 Email = Annotated[str, Form(max_length=1000)]
 Password = Annotated[str, Form(max_length=1000)]
@@ -41,7 +43,15 @@ def register(
     email: Email,
     password: Password,
 ) -> AccountOut:
-    return _enter(request, response, services, db, anon_session, email, password, auth.register)
+    count_request(
+        services.redis,
+        "register",
+        client_address(request),
+        limit=REGISTRATIONS_PER_ADDRESS,
+        window_s=3600,
+    )
+    user = auth.register(db, email, password)
+    return _enter(request, response, services, db, anon_session, user)
 
 
 @router.post("/auth/login", dependencies=[Depends(auth.own_pages_only)])
@@ -54,7 +64,9 @@ def login(
     email: Email,
     password: Password,
 ) -> AccountOut:
-    return _enter(request, response, services, db, anon_session, email, password, auth.authenticate)
+    _limit_guessing(services, client_address(request), email)
+    user = auth.authenticate(db, email, password)
+    return _enter(request, response, services, db, anon_session, user)
 
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -78,24 +90,29 @@ def my_analyses(
     return history_page(db, viewer, limit=limit, cursor=cursor)
 
 
+def _limit_guessing(services: Services, address: str, email: str) -> None:
+    """Many passwords for one account, one password for many accounts, many computers at once.
+
+    The low limit belongs to the pair of account and address: if it belonged to the account
+    alone, anybody could lock its owner out by typing wrong passwords.
+    """
+    account = hashlib.sha256(email.strip().lower().encode()).hexdigest()  # no emails in Redis
+    for name, who, limit in (
+        ("login", address, LOGINS_PER_ADDRESS),
+        ("login-pair", f"{account}:{address}", LOGINS_PER_ACCOUNT_AND_ADDRESS),
+        ("login-account", account, LOGINS_PER_ACCOUNT),
+    ):
+        count_request(services.redis, name, who, limit=limit, window_s=LOGIN_WINDOW_S)
+
+
 def _enter(
     request: Request,
     response: Response,
     services: Services,
     db: Session,
     anon_session: uuid.UUID | None,
-    email: str,
-    password: str,
-    find_user: Callable[[Session, str, str], User],
+    user: User,
 ) -> AccountOut:
-    """Both limits are needed: many passwords for one account, one password for many accounts."""
-    account = hashlib.sha256(email.strip().lower().encode()).hexdigest()  # no emails in Redis
-    for name, who, limit in (
-        ("login", client_address(request), LOGINS_PER_ADDRESS),
-        ("account", account, LOGINS_PER_EMAIL),
-    ):
-        count_request(services.redis, name, who, limit=limit, window_s=LOGIN_WINDOW_S)
-    user = find_user(db, email, password)
     auth.adopt_recordings(db, user, anon_session)
     db.commit()
     viewer = auth.log_in(response, user, services.settings)

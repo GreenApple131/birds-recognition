@@ -76,10 +76,13 @@ def register(db: Session, email: str, password: str) -> User:
 
 
 def _is_email(text: str) -> bool:
-    """Only a letter to the address could tell more."""
-    return (
-        len(text) <= MAX_EMAIL_LENGTH and text.isprintable() and _EMAIL.fullmatch(text) is not None
-    )
+    """Only a letter to the address could tell more.
+
+    ASCII only: Python and Postgres disagree on the lower case of some other letters, and the
+    limit on login attempts must count the same account that the database finds.
+    """
+    fits = len(text) <= MAX_EMAIL_LENGTH and text.isascii() and text.isprintable()
+    return fits and _EMAIL.fullmatch(text) is not None
 
 
 def authenticate(db: Session, email: str, password: str) -> User:

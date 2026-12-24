@@ -83,6 +83,7 @@ def test_cookie_is_out_of_reach_of_scripts_and_other_sites(client: TestClient) -
     [
         ("nonsense", PASSWORD, 422, "invalid_email"),
         ("a\0b@example.org", PASSWORD, 422, "invalid_email"),
+        ("ANN\u0130@example.org", PASSWORD, 422, "invalid_email"),
         ("bob@example.org", "short", 422, "invalid_password"),
         ("ann@example.org", PASSWORD, 409, "email_taken"),
         ("Ann@Example.org", PASSWORD, 409, "email_taken"),
@@ -112,10 +113,23 @@ def test_wrong_email_and_wrong_password_look_the_same(client: TestClient) -> Non
 
 def test_guessing_is_limited(client: TestClient) -> None:
     _register(client)
-    statuses = [_login(client, "ann@example.org", f"guess {i}") for i in range(10)]
-    assert statuses[:9] == [401] * 9
-    assert statuses[-1] == 429
+    statuses = [_login(client, "ann@example.org", f"guess {i}") for i in range(11)]
+    assert statuses == [401] * 10 + [429]
     assert _login(client, "ANN@example.org") == 429  # the same account
+
+
+def test_strangers_cannot_lock_the_owner_out(client: TestClient) -> None:
+    _register(client)
+    stranger = TestClient(client.app, client=("203.0.113.7", 1234))
+    statuses = [_login(stranger, "ann@example.org", "guess") for _ in range(11)]
+    assert statuses[-1] == 429
+    assert _login(client, "ann@example.org") == 200
+
+
+def test_registrations_are_limited(client: TestClient) -> None:
+    form = {"email": "nonsense", "password": PASSWORD}
+    statuses = [client.post("/api/v1/auth/register", data=form).status_code for _ in range(11)]
+    assert statuses == [422] * 10 + [429]
 
 
 def test_forged_expired_and_blocked_tokens(client: TestClient, services: Services) -> None:

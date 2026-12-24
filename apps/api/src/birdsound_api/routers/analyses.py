@@ -11,10 +11,11 @@ from birdsound_api.analyses import new_analysis, require_model, result_of
 from birdsound_api.auth import ViewerDep
 from birdsound_api.errors import not_found
 from birdsound_api.events import State, analysis_events
+from birdsound_api.feedback import save_feedback
 from birdsound_api.idempotency import IdempotencyKey, once
 from birdsound_api.rate_limit import limit_requests
-from birdsound_api.schemas import AnalysisCreate, AnalysisOut
-from birdsound_api.services import DbDep, ServicesDep
+from birdsound_api.schemas import AnalysisCreate, AnalysisOut, FeedbackCreate, FeedbackOut
+from birdsound_api.services import AnonSessionDep, DbDep, ServicesDep
 from birdsound_db.analyses import enqueue, event
 
 router = APIRouter(prefix="/api/v1", tags=["analyses"], dependencies=[Depends(limit_requests)])
@@ -84,3 +85,16 @@ def get_spectrogram(
     if key is None:
         raise not_found("Spectrogram")
     return services.media.presign_get(key)
+
+
+@router.post("/analyses/{analysis_id}/feedback", status_code=status.HTTP_201_CREATED)
+def give_feedback(
+    analysis_id: uuid.UUID,
+    body: FeedbackCreate,
+    db: DbDep,
+    viewer: ViewerDep,
+    anon_session: AnonSessionDep,
+) -> FeedbackOut:
+    """Sending it again replaces the earlier verdict, so no Idempotency-Key is needed."""
+    analysis = visible_analysis(db, analysis_id, viewer)
+    return save_feedback(db, analysis, body, viewer, anon_session)

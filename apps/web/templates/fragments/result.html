@@ -81,10 +81,15 @@ left: {{ (d.start_s / duration * 100) | round(3) }}%; width: {{ (([d.end_s, dura
       <td>
         <span class="hint">разом {{ s.total_duration_s | round | int }} с</span>
         {% for d in s.detections[:MAX_INTERVALS] %}
-        <button type="button" class="moment" data-start="{{ d.start_s }}" data-end="{{ d.end_s }}"
-                aria-label="Слухати з {{ d.start_s | clock }} до {{ d.end_s | clock }}">
-          {{- d.start_s | clock }}–{{ d.end_s | clock -}}
-        </button>
+        <div class="moment-row">
+          <button type="button" class="moment" data-start="{{ d.start_s }}" data-end="{{ d.end_s }}"
+                  aria-label="Слухати з {{ d.start_s | clock }} до {{ d.end_s | clock }}">
+            {{- d.start_s | clock }}–{{ d.end_s | clock -}}
+          </button>
+          {% with analysis_id = analysis.id, detection_id = d.id, given = feedback.get(d.id) %}
+          {% include "fragments/feedback.html" %}
+          {% endwith %}
+        </div>
         {% endfor %}
         {% if s.detections | length > MAX_INTERVALS %}
         <span class="hint">і ще {{ s.detections | length - MAX_INTERVALS }} на картинці вище</span>
@@ -95,6 +100,13 @@ left: {{ (d.start_s / duration * 100) | round(3) }}%; width: {{ (([d.end_s, dura
   </tbody>
 </table>
 {% endif %}
+
+<div class="card missed">
+  <p>Чуєте ще когось? Підкажіть: це допоможе покращити модель.</p>
+  {% with analysis_id = analysis.id, detection_id = none, given = feedback.get(none) %}
+  {% include "fragments/feedback.html" %}
+  {% endwith %}
+</div>
 
 <details class="about">
   <summary>Наскільки цьому вірити?</summary>
