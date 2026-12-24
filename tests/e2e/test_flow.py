@@ -30,6 +30,7 @@ def test_from_upload_to_result(make_audio: AudioFactory) -> None:
             for line in stream.iter_lines():
                 if line.startswith("data: "):
                     events.append(json.loads(line.removeprefix("data: ")))
+        assert events.pop() == {}  # "event: end" tells the client to close the stream
         assert events[-1]["status"] == "done", events
         assert time.monotonic() - started < 30
         progress = [e["progress"] for e in events]

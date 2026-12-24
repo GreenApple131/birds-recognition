@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ recording.original_filename }} — BirdSound ID{% endblock %}
+{# the address is the only key to a recording: keep it out of search engines #}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block scripts %}
+<script defer src="{{ static('vendor/htmx-ext-sse-2.2.4.min.js') }}"></script>
+<script type="module" src="{{ static('player.js') }}"></script>
+{% endblock %}
+{% block main %}
+<p class="file-name">{{ recording.original_filename }}
+  <span class="hint">{{ recording.duration_s | clock }}</span></p>
+{# The stream lives outside of the part that is replaced: inside, every update would open a new
+   one, and every new one starts with an update. #}
+<div hx-ext="sse" sse-connect="/api/v1/analyses/{{ analysis.id }}/events" sse-close="end">
+  {% include "fragments/analysis.html" %}
+</div>
+{% endblock %}

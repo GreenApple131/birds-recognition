@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Помилка — BirdSound ID{% endblock %}
+{% block main %}
+<section class="intro">
+  <h1>Не вийшло</h1>
+  <p class="lead">{{ message }}</p>
+  <p><a class="button" href="/">На головну</a></p>
+  {% if request_id %}<p class="hint">Номер запиту: <code>{{ request_id }}</code></p>{% endif %}
+</section>
+{% endblock %}

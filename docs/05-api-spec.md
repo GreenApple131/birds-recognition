@@ -201,7 +201,12 @@ data: {"analysis_id": "6f0e...", "status": "processing", "progress": 0.4}
 
 event: status
 data: {"analysis_id": "6f0e...", "status": "done", "progress": 1.0}
+
+event: end
+data: {}
 ```
+
+`end` — останнє повідомлення: клієнт має закрити з'єднання, інакше `EventSource` вважатиме його обірваним і підключатиметься знову.
 
 Fallback для клієнтів без SSE — поллінг `GET /analyses/{id}` кожні 2 с. Вибір SSE замість WebSocket: потік односпрямований, SSE працює поверх звичайного HTTP, має автоперепідключення в браузері й готове HTMX-розширення.
 

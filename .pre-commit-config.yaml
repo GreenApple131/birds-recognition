@@ -1,6 +1,8 @@
 # Install once per clone: `make hooks` (= uv run pre-commit install).
 # Run on everything:      `uv run pre-commit run --all-files`.
 minimum_pre_commit_version: "4.0.0"
+# must stay byte for byte as published
+exclude: ^apps/web/static/vendor/
 
 repos:
   # --- Generic file hygiene ---

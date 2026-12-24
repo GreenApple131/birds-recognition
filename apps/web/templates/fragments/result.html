@@ -1,0 +1,107 @@
+{# Species have colours by their place in the result; the name stands next to every colour. #}
+{% macro place(d) -%}
+left: {{ (d.start_s / duration * 100) | round(3) }}%; width: {{ (([d.end_s, duration] | min - d.start_s) / duration * 100) | round(3) }}%
+{%- endmacro %}
+{% set species = analysis.result.species %}
+{% set duration = analysis.result.duration_s %}
+{% set MAX_INTERVALS = 12 %}
+{% set levels = {"high": "висока", "medium": "середня", "low": "низька"} %}
+<h1>
+{% if species %}
+  Чути {{ species | length }} {{ species | length | plural("вид", "види", "видів") }}
+{% else %}
+  Птахів не виявлено
+{% endif %}
+</h1>
+{% if not species %}
+<p>Можливо, птах далеко, його заглушує шум або це вид, якого модель не знає.</p>
+{% endif %}
+
+{% if analysis.spectrogram %}
+<section class="card player" data-duration="{{ duration }}" aria-label="Програвач">
+  <audio preload="metadata" src="/api/v1/recordings/{{ recording.id }}/audio"></audio>
+  <div class="controls">
+    <button type="button" class="play" aria-label="Слухати">▶</button>
+    <span class="time"><span class="now">0:00</span> / {{ duration | clock }}</span>
+    <span class="hint">Натисніть на картинку або на смужку виду, щоб почути цей момент.</span>
+  </div>
+  <p class="error playback-error" hidden>Не вдалося завантажити звук. Оновіть сторінку.</p>
+  <div class="scroll" tabindex="0" role="group" aria-label="Запис у часі">
+    {# 8 px per second at least: a recording of ten minutes scrolls instead of shrinking #}
+    <div class="timeline" style="width: max(100%, {{ (duration * 8) | int }}px)">
+      {% if recording.waveform %}
+      <div class="wave" data-peaks="{{ recording.waveform | join(',') }}" aria-hidden="true"></div>
+      {% endif %}
+      <div class="spectrogram">
+        <img src="{{ analysis.spectrogram.url }}" alt="Спектрограма: час зліва направо, високі звуки вгорі">
+        {% for s in species %}
+        {% set colour = [loop.index, 9] | min %}
+        {% for d in s.detections %}
+        <span class="mark c{{ colour }}" style="{{ place(d) }}"></span>
+        {% endfor %}
+        {% endfor %}
+      </div>
+      {% for s in species %}
+      {% set colour = [loop.index, 9] | min %}
+      <div class="lane c{{ colour }}">
+        <span class="lane-name">{{ s.name_uk }}</span>
+        {% for d in s.detections %}
+        <button type="button" class="region" style="{{ place(d) }}"
+                data-start="{{ d.start_s }}" data-end="{{ d.end_s }}"
+                aria-label="{{ s.name_uk }}, слухати з {{ d.start_s | clock }} до {{ d.end_s | clock }}"></button>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      <div class="axis" aria-hidden="true">
+        {% for second in ticks(duration) %}
+        <span style="left: {{ (second / duration * 100) | round(3) }}%">{{ second | clock }}</span>
+        {% endfor %}
+      </div>
+      <div class="cursor" aria-hidden="true"></div>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if species %}
+<table class="card found">
+  <caption class="hidden">Знайдені види</caption>
+  <thead>
+    <tr><th scope="col">Вид</th><th scope="col">Впевненість</th><th scope="col">Коли чути</th></tr>
+  </thead>
+  <tbody>
+  {% for s in species %}
+    <tr>
+      <th scope="row">
+        <span class="swatch c{{ [loop.index, 9] | min }}" aria-hidden="true"></span>
+        <a href="/species/{{ s.code }}">{{ s.name_uk }}</a>
+        <i lang="la">{{ s.latin_name }}</i>
+      </th>
+      <td>{{ levels[s.confidence_level] }}, {{ (s.max_confidence * 100) | round | int }} %</td>
+      <td>
+        <span class="hint">разом {{ s.total_duration_s | round | int }} с</span>
+        {% for d in s.detections[:MAX_INTERVALS] %}
+        <button type="button" class="moment" data-start="{{ d.start_s }}" data-end="{{ d.end_s }}"
+                aria-label="Слухати з {{ d.start_s | clock }} до {{ d.end_s | clock }}">
+          {{- d.start_s | clock }}–{{ d.end_s | clock -}}
+        </button>
+        {% endfor %}
+        {% if s.detections | length > MAX_INTERVALS %}
+        <span class="hint">і ще {{ s.detections | length - MAX_INTERVALS }} на картинці вище</span>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<details class="about">
+  <summary>Наскільки цьому вірити?</summary>
+  <p>Модель знає лише {{ all_species | length }}
+    {{ all_species | length | plural("вид", "види", "видів") }}. Незнайомого птаха вона може
+    назвати схожим знайомим або не помітити. Впевненість показує, наскільки звук схожий на
+    навчальні записи, і не є точною ймовірністю.</p>
+  {% include "fragments/species_links.html" %}
+</details>
+<p class="hint">Модель {{ analysis.model_version }}. <a href="/">Розпізнати інший запис</a></p>

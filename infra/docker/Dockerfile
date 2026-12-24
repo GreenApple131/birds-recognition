@@ -76,6 +76,8 @@ FROM runtime AS api
 
 # Owned by root, run as app: the code cannot modify itself.
 COPY --from=builder /opt/venv /opt/venv
+COPY apps/web/ /opt/web/
+ENV WEB_DIR=/opt/web
 USER app
 EXPOSE 8000
 # --factory: uvicorn calls create_app() in each worker process (settings load there)

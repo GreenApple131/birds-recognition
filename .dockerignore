@@ -5,6 +5,7 @@
 !uv.lock
 !apps/api/
 !apps/worker/
+!apps/web/
 !packages/
 !ml/pyproject.toml
 

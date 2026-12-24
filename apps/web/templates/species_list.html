@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Види — BirdSound ID{% endblock %}
+{% block main %}
+<h1>Кого вміє впізнати модель</h1>
+<ul class="species-list">
+{% for s in all_species %}
+  <li class="card">
+    <a href="/species/{{ s.code }}">{{ s.name_uk }}</a>
+    <i lang="la">{{ s.latin_name }}</i>
+  </li>
+{% endfor %}
+</ul>
+{% endblock %}

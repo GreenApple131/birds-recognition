@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ species.name_uk }} — BirdSound ID{% endblock %}
+{% block main %}
+<h1>{{ species.name_uk }}</h1>
+<p class="names"><i lang="la">{{ species.latin_name }}</i> · <span lang="en">{{ species.name_en }}</span></p>
+<p><a href="/species">Усі види</a></p>
+{% endblock %}

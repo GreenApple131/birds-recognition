@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block scripts %}<script defer src="{{ static('upload.js') }}"></script>{% endblock %}
+{% block main %}
+<section class="intro">
+  <h1>Хто це співає?</h1>
+  <p class="lead">Завантажте запис або ввімкніть мікрофон. Покажемо, які птахи звучать і в які моменти.</p>
+</section>
+
+<form id="upload" class="card" hx-post="/api/v1/recordings" hx-encoding="multipart/form-data"
+      hx-target="#upload-message" hx-disabled-elt="#send, #record"
+      data-max-bytes="{{ settings.max_upload_bytes }}"
+      data-min-seconds="{{ settings.min_duration_s }}">
+  <label class="drop" id="drop">
+    <input type="file" name="file" id="file" required
+           accept="audio/*,.wav,.mp3,.m4a,.ogg,.oga,.opus,.flac,.webm">
+    <strong>Оберіть файл</strong>
+    <span>або перетягніть його сюди</span>
+    <small>WAV, MP3, M4A, OGG, FLAC, WebM. До {{ settings.max_upload_bytes // 1048576 }} МБ
+      і {{ "%g" % (settings.max_duration_s / 60) }} хв</small>
+  </label>
+
+  <div class="record">
+    <button type="button" id="record" class="secondary" aria-describedby="record-hint">
+      <span class="dot" aria-hidden="true"></span><span id="record-label">Записати з мікрофона</span>
+    </button>
+    <span id="record-hint" class="hint">До 60 секунд. Піднесіть телефон ближче до птаха і мовчіть.</span>
+  </div>
+
+  <div id="chosen" class="chosen" hidden>
+    <p><span id="chosen-name"></span> <span id="chosen-size" class="hint"></span></p>
+    <audio id="chosen-audio" controls></audio>
+    <button type="submit" id="send">Дізнатися, хто співає</button>
+  </div>
+
+  <progress id="upload-progress" max="100" value="0" hidden aria-label="Надсилання файлу"></progress>
+  <div id="upload-message" role="alert"></div>
+  <noscript><p class="error">Для завантаження потрібен JavaScript.</p></noscript>
+  <p class="hint">Запис зберігається {{ settings.anon_retention_days }}
+    {{ settings.anon_retention_days | plural("день", "дні", "днів") }}, потім видаляється.
+    Його побачить лише той, хто має посилання.</p>
+</form>
+
+<section>
+  <h2>Кого вміє впізнати</h2>
+  <p>{{ all_species | length }} {{ all_species | length | plural("вид", "види", "видів") }}, які часто
+    чути в Україні. Інших птахів модель не знає.</p>
+  {% include "fragments/species_links.html" %}
+</section>
+{% endblock %}

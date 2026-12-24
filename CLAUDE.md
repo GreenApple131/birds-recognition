@@ -71,6 +71,7 @@
 | **P4** Експерименти | 🔄 | Код готовий: `python -m birdsound_ml.training.sweep ml/configs/train/*.yaml` → `ml/reports/experiments.csv` (навчене пропускає); ~45 хв на запуск; **не під час роботи контейнерів** (пам'ять) |
 | **P5-T0…T5** Пакет моделі | ✅ | `make model RUN=ml/runs/<id> VERSION=cnn-0.1.1 ARGS=--default` = `export.to_onnx` (→ `ml/models/`, з model card) + `export.register`; копія в MLflow Registry — `training.tracking ml/runs/<id> --package ml/models/<version>`; версія незмінна: інші ваги = нова версія; `export.verify <run>` (паритет, швидкість, int8); `export.dummy`; `export.register <пакет> --default` (S3 + `model_versions`) |
 | **P6-T1…T9** Бекенд | ✅ | api: `routers/`, `services.py` (`Services`), `errors.py` (problem+json); `access.py` (що видно відвідувачу); worker: `analysis.py`, `reaper.py`, `purge.py`, `model_store.py`; спільні зміни стану — `birdsound_db.analyses`; тести — `make test-integration` (окрема тимчасова база), `make test-e2e` |
+| **P7-T1…T3, T5** Сайт | ✅ | `apps/web/{templates,static}`, `birdsound_api/{rendering,messages}.py`, `routers/pages.py`; чужий JS — у `static/vendor` (без CDN, не форматувати); CSP забороняє inline-скрипти й `eval`; обрис хвилі рахує worker (`audio_core.waveform`). Firefox ще не перевірено |
 
 **Git-процес:** коміт задачі — у `main` локально; push — лише з дозволу автора. Зміни, які треба перевірити в CI (як P0-T5), — гілка + PR; PR відкриває і мерджить автор (`gh` немає, стан CI — через публічний API).
 
@@ -125,4 +126,5 @@ uv run python -m birdsound_ml.data.feature_cache    # ~5 хв, 1.8 ГБ
 - **CI без токена:** журнали недоступні, але впалі тести видно як анотації: `https://api.github.com/repos/GreenApple131/birds-recognition/check-runs/<job_id>/annotations` (плагін `pytest-github-actions-annotate-failures`). float32 на x86 округлює інакше, ніж на ARM: допуски паритету — з запасом.
 - **Стан аналізу міняти лише через `UPDATE … WHERE status = …`** (`_claim`, `_update_claimed`, `enqueue`): Celery доставляє повідомлення щонайменше раз, тож кожен запуск має бути безпечним для повтору.
 - **pre-commit ховає незакомічені зміни, але не нові файли:** mypy бачить нові файли без змін, від яких вони залежать, і падає. Комітити зв'язані файли разом.
+- **Перевірка сайту в браузері без Docker-образів:** `make up` лише для postgres/redis/s3, `uv run uvicorn birdsound_api.main:create_app --factory`, worker — обов'язково `--pool solo` (на macOS `prefork` запускає дочірній процес без ініціалізації).
 - **Кеш фіч** зберігає лог-мел **до** віднімання піка; статистику `norm_*` рахує `open_cache` під поточний конфіг. Зміна `subtract_peak` не потребує перебудови, але в `preprocessing.yaml` треба скинути `norm_*` у null.

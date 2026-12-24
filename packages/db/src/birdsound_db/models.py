@@ -26,7 +26,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import CITEXT, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Explicit names: without them Postgres invents its own, and a later migration that has to
@@ -108,6 +108,8 @@ class Recording(Base):
     channels: Mapped[int] = mapped_column(SmallInteger)
     sha256: Mapped[str] = mapped_column(CHAR(64))
     peak_dbfs: Mapped[float | None]  # known after decoding, so the worker fills it
+    # 0-100, for the player
+    waveform: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger))
     consent_training: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     expires_at: Mapped[datetime | None]

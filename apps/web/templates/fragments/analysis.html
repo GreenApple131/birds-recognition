@@ -1,0 +1,19 @@
+{% if analysis.status.is_final %}
+<div id="analysis" class="result">
+  {% if failure %}
+  <h1>Не вийшло проаналізувати</h1>
+  <p class="error">{{ failure }}</p>
+  <p><a class="button" href="/">Інший запис</a></p>
+  {% else %}
+  {% include "fragments/result.html" %}
+  {% endif %}
+</div>
+{% else %}
+{# events come at once; the timer is for browsers and proxies that hold them back #}
+<div id="analysis" class="card waiting" hx-get="/analyses/{{ analysis.id }}"
+     hx-trigger="sse:status, every 3s" hx-swap="outerHTML" aria-live="polite">
+  <h1>{{ "Слухаємо запис" if analysis.status.value == "processing" else "Запис у черзі" }}</h1>
+  <progress max="100" value="{{ (analysis.progress * 100) | round | int }}" aria-label="Аналіз"></progress>
+  <p class="hint">Зазвичай це кілька секунд. Сторінка оновиться сама.</p>
+</div>
+{% endif %}

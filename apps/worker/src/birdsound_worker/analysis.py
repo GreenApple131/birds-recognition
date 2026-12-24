@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from audio_core.io import AudioError, decode, make_preview
 from audio_core.pipeline import Analysis as Findings
+from audio_core.waveform import outline
 from birdsound_common.storage import ObjectNotFoundError, StorageError
 from birdsound_db.analyses import event, event_channel
 from birdsound_db.models import Analysis, AnalysisStatus, Detection, Recording, Species
@@ -151,6 +152,7 @@ class Results:
     findings: Findings
     spectrogram: Spectrogram
     preview: bytes
+    waveform: list[int]
 
 
 def _analyse(runtime: Runtime, analysis: Analysis) -> Results:
@@ -177,7 +179,12 @@ def _analyse(runtime: Runtime, analysis: Analysis) -> Results:
             )
         findings = analyzer.analyse_signal(signal, on_progress=report)
         make_preview(path, preview)
-        return Results(findings, draw_spectrogram(signal, preprocessing), preview.read_bytes())
+        return Results(
+            findings=findings,
+            spectrogram=draw_spectrogram(signal, preprocessing),
+            preview=preview.read_bytes(),
+            waveform=outline(signal),
+        )
 
 
 def _save(runtime: Runtime, analysis: Analysis, results: Results) -> None:
@@ -216,7 +223,11 @@ def _save(runtime: Runtime, analysis: Analysis, results: Results) -> None:
         db.execute(
             update(Recording)
             .where(Recording.id == analysis.recording_id)
-            .values(peak_dbfs=findings.peak_dbfs, preview_key=preview_key)
+            .values(
+                peak_dbfs=findings.peak_dbfs,
+                preview_key=preview_key,
+                waveform=results.waveform,
+            )
         )
     _publish(runtime, analysis.id, AnalysisStatus.DONE, 1.0)
 

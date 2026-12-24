@@ -32,7 +32,6 @@ from birdsound_worker.model_store import ModelMismatchError
 from birdsound_worker.purge import purge_expired
 from birdsound_worker.reaper import reap
 from birdsound_worker.runtime import Runtime
-from birdsound_worker.settings import WorkerSettings
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("dummy_model")]
 
@@ -42,34 +41,6 @@ UPLOADS = "/api/v1/recordings"
 
 def _later() -> datetime:
     return datetime.now(UTC) + timedelta(hours=1)
-
-
-@pytest.fixture(scope="module")
-def worker(app_client: TestClient, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Runtime]:
-    settings = app_client.app.state.services.settings  # type: ignore[attr-defined]
-    cache = tmp_path_factory.mktemp("models")
-    runtime = Runtime.connect(
-        WorkerSettings.model_validate(settings.model_dump() | {"model_cache_dir": cache})
-    )
-    yield runtime
-    runtime.close()
-
-
-@pytest.fixture
-def sent(monkeypatch: pytest.MonkeyPatch) -> list[uuid.UUID]:
-    """Published tasks. The queue of the running compose worker must not see them."""
-    sent: list[uuid.UUID] = []
-    monkeypatch.setattr(TaskQueue, "send_analysis", lambda _, analysis_id: sent.append(analysis_id))
-    return sent
-
-
-@pytest.fixture
-def analysis_id(client: TestClient, sent: list[uuid.UUID], make_audio: AudioFactory) -> uuid.UUID:
-    """A recording of 12 s, just uploaded and queued."""
-    path = make_audio("tit.mp3", freq=4000, seconds=12.0)
-    body = client.post(UPLOADS, files={"file": ("tit.mp3", path.read_bytes())}).json()
-    assert sent == [uuid.UUID(body["analysis_id"])]
-    return sent[0]
 
 
 def _state(client: TestClient, analysis_id: uuid.UUID) -> dict[str, object]:
@@ -420,7 +391,8 @@ def test_stream_after_the_end_has_only_the_end(
 
     assert answer.headers["content-type"].startswith("text/event-stream")
     assert answer.text.count("event: status") == 1
-    assert json.loads(answer.text.split("data: ")[1])["status"] == "done"
+    assert answer.text.endswith("event: end\ndata: {}\n\n")  # or browsers connect again
+    assert '"status": "done"' in answer.text
 
 
 def test_stream_of_unknown_analysis(client: TestClient) -> None:
@@ -451,6 +423,7 @@ async def test_stream_follows_the_analysis(services: Services) -> None:
     states.pop(0)  # without an event
     assert await anext(stream) == ": ping\n\n"
     assert '"done"' in await anext(stream)
+    assert (await anext(stream)).startswith("event: end")
     with pytest.raises(StopAsyncIteration):
         await anext(stream)
     await redis.aclose()

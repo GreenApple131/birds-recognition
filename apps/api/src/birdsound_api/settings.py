@@ -1,5 +1,7 @@
 """API configuration; fields and sources: birdsound_common.settings."""
 
+from pathlib import Path
+
 from pydantic import PositiveFloat, PositiveInt
 
 from birdsound_common.settings import PostgresSettings, RedisSettings, S3Settings
@@ -18,3 +20,5 @@ class ApiSettings(PostgresSettings, RedisSettings, S3Settings):
     anon_retention_days: PositiveInt = 30
     # send the session cookie over HTTPS only; plain http://localhost needs false
     cookie_secure: bool = True
+    # templates and static files; relative to the repository root on a developer machine
+    web_dir: Path = Path("apps/web")

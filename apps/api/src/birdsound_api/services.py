@@ -12,6 +12,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from birdsound_api.analyses import TaskQueue
+from birdsound_api.rendering import Pages
 from birdsound_api.settings import ApiSettings
 from birdsound_common.storage import ObjectStorage
 from birdsound_db.connection import make_engine
@@ -31,10 +32,12 @@ class Services:
     async_redis: "AsyncRedis"  # for event streams, which wait for minutes
     media: ObjectStorage
     queue: TaskQueue
+    pages: Pages
 
     @classmethod
     def connect(cls, settings: ApiSettings) -> Self:
         engine = make_engine(settings)
+        media = ObjectStorage(settings, settings.s3_bucket_media)
         return cls(
             settings=settings,
             engine=engine,
@@ -49,8 +52,9 @@ class Services:
             async_redis=AsyncRedis.from_url(
                 str(settings.redis_url), decode_responses=True, socket_connect_timeout=2
             ),
-            media=ObjectStorage(settings, settings.s3_bucket_media),
+            media=media,
             queue=TaskQueue(settings),
+            pages=Pages(settings.web_dir, media_url=media.presign_get("any")),
         )
 
     async def close(self) -> None:

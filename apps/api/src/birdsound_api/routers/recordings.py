@@ -15,6 +15,7 @@ from birdsound_api.errors import ApiError, not_found
 from birdsound_api.idempotency import IdempotencyKey, once
 from birdsound_api.metrics import UPLOADS_REJECTED
 from birdsound_api.rate_limit import limit_requests, limit_uploads
+from birdsound_api.rendering import is_htmx
 from birdsound_api.schemas import RecordingCreated, RecordingOut
 from birdsound_api.services import AnonSessionDep, DbDep, Services, ServicesDep
 from birdsound_api.uploads import (
@@ -83,6 +84,8 @@ async def upload_recording(
         UPLOADS_REJECTED.labels(error.code).inc()
         raise
     response.headers["Location"] = f"{router.prefix}/{recording.id}"
+    if is_htmx(request) and recording.analysis_id is not None:
+        response.headers["HX-Redirect"] = f"/analyses/{recording.analysis_id}"
     return recording
 
 

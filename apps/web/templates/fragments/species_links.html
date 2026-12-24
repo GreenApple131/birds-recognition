@@ -1,0 +1,5 @@
+<ul class="species-links">
+{% for s in all_species %}
+  <li><a href="/species/{{ s.code }}">{{ s.name_uk }}</a></li>
+{% endfor %}
+</ul>

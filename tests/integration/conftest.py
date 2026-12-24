@@ -1,7 +1,7 @@
 """Fixtures for tests against the compose stack (`make up`), addresses from .env."""
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -9,6 +9,7 @@ from alembic import command
 from fastapi.testclient import TestClient
 from sqlalchemy import URL, create_engine, select, text
 
+from birdsound_api.analyses import TaskQueue
 from birdsound_api.main import create_app
 from birdsound_api.services import Services
 from birdsound_api.settings import ApiSettings
@@ -20,6 +21,8 @@ from birdsound_db.models import Analysis, ModelVersion, Recording
 from birdsound_ml.data.species import load_species
 from birdsound_ml.export.dummy import export_dummy
 from birdsound_ml.export.register import register
+from birdsound_worker.runtime import Runtime
+from birdsound_worker.settings import WorkerSettings
 
 TEST_REDIS_DB = 15  # the application uses 0
 
@@ -104,3 +107,33 @@ def dummy_model(
         model = register(package, db, storage, default=True)
     yield model
     storage.delete_prefix(f"models/{version}/")
+
+
+@pytest.fixture(scope="module")
+def worker(app_client: TestClient, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Runtime]:
+    settings = app_client.app.state.services.settings  # type: ignore[attr-defined]
+    cache = tmp_path_factory.mktemp("models")
+    runtime = Runtime.connect(
+        WorkerSettings.model_validate(settings.model_dump() | {"model_cache_dir": cache})
+    )
+    yield runtime
+    runtime.close()
+
+
+@pytest.fixture
+def sent(monkeypatch: pytest.MonkeyPatch) -> list[uuid.UUID]:
+    """Published tasks. The queue of the running compose worker must not see them."""
+    sent: list[uuid.UUID] = []
+    monkeypatch.setattr(TaskQueue, "send_analysis", lambda _, analysis_id: sent.append(analysis_id))
+    return sent
+
+
+@pytest.fixture
+def analysis_id(
+    client: TestClient, sent: list[uuid.UUID], make_audio: Callable[..., Path]
+) -> uuid.UUID:
+    """A recording of 12 s, just uploaded and queued."""
+    path = make_audio("tit.mp3", freq=4000, seconds=12.0)
+    body = client.post("/api/v1/recordings", files={"file": ("tit.mp3", path.read_bytes())}).json()
+    assert sent == [uuid.UUID(body["analysis_id"])]
+    return sent[0]

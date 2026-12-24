@@ -40,6 +40,7 @@ erDiagram
         smallint channels
         char64 sha256
         real peak_dbfs
+        smallint_array waveform "обрис хвилі для плеєра"
         bool consent_training
         timestamptz created_at
         timestamptz expires_at "nullable"

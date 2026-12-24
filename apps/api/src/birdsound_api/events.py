@@ -41,6 +41,9 @@ async def analysis_events(
                 last = data
                 yield f"event: status\ndata: {data}\n\n"
             if status.is_final:
+                # EventSource takes a closed stream for a lost one and connects again, forever.
+                # This tells the page to close it.
+                yield "event: end\ndata: {}\n\n"
                 return
             message = await channel.get_message(timeout=ping_interval_s)
             if message is None:
