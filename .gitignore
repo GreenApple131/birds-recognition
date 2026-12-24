@@ -56,3 +56,9 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Terraform: the state holds everything it knows about the account; the lock file IS committed
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

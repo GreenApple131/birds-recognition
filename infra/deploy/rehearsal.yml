@@ -1,0 +1,23 @@
+# For infra/deploy/rehearse.sh: the production stack, but with the local S3 instead of AWS.
+
+x-local-s3: &local-s3
+  S3_ENDPOINT: http://s3:9000
+  S3_PUBLIC_ENDPOINT: http://localhost:9000
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+  S3_SECRET_KEY: ${S3_SECRET_KEY}
+
+services:
+  s3:
+    extends: {file: ../compose/compose.yml, service: s3}
+  s3-init:
+    extends: {file: ../compose/compose.yml, service: s3-init}
+    image: ghcr.io/greenapple131/birdsound-api:${IMAGE_TAG:?}
+    build: !reset null
+  api:
+    environment: *local-s3
+  worker:
+    environment: *local-s3
+  beat:
+    environment: *local-s3
+  migrate:
+    environment: *local-s3

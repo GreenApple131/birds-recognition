@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A backup that nobody has restored is a hope. This restores one into an empty throw-away
 # Postgres and prints the rows per table: infra/backup/restore_check.sh [key], the newest by default.
-source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+# shellcheck source=infra/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 name="birdsound-restore-$$"
 trap 'docker rm -f "$name" > /dev/null 2>&1; rm -rf "$work"' EXIT
 

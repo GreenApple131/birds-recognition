@@ -76,6 +76,7 @@
 | **P8-T1** Покриття | ✅ | `make test ARGS=--cov`, `make test-integration ARGS=--cov`, `make coverage`; пороги 80/70/70 % перевіряє CI (job `build`) |
 | **P8-T3** Логи, дашборд | ✅ | `birdsound_common.logs` (JSON, `LOG_FORMAT=text` для термінала): писати у звичайний `logging`, значення — в `extra=`, текст події — константа; контекст — `structlog.contextvars`; api в образі — `python -m birdsound_api`; дашборд — `infra/grafana/provisioning/dashboards/overview.json` |
 | **P8-T6** Бекапи | ✅ | `infra/backup/*.sh` + `birdsound_db.backup`; `make backup restore-check` (без нового образу: `BACKUP_PYTHON="uv run python"`); нічний cron — разом із сервером (P8-T4) |
+| **P8-T4, T5** AWS, деплой | 🔄 | `infra/terraform`, `compose.prod.yml`, `infra/caddy`, `infra/deploy/{deploy,rehearse}.sh`, `release.yml`; спільне для скриптів — `infra/lib.sh`; `terraform apply`, теги й сервер — лише автор |
 | **P8-T7** Алерти, runbook | 🔄 | `infra/grafana/provisioning/alerting/`; новий алерт = правило + розділ `#### Назва` у docs/10 (перевіряє тест); доставка в Telegram чекає на токен автора |
 
 **Git-процес:** коміт задачі — у `main` локально; push — лише з дозволу автора. Зміни, які треба перевірити в CI (як P0-T5), — гілка + PR; PR відкриває і мерджить автор (`gh` немає, стан CI — через публічний API).

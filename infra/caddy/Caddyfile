@@ -1,0 +1,24 @@
+# Public entrance of the production stack (infra/compose/compose.prod.yml).
+# A domain in SITE_ADDRESS is enough for HTTPS: Caddy gets and renews the certificate itself.
+{
+	email {$ACME_EMAIL}
+	admin off
+	# no access log: it would hold the addresses of visitors
+}
+
+{$SITE_ADDRESS} {
+	# for machines inside the network only
+	@internal path /metrics /ready
+	respond @internal 404
+
+	# MAX_UPLOAD_BYTES of the api plus the multipart envelope: more is not even read
+	request_body {
+		max_size 55MB
+	}
+
+	header Strict-Transport-Security "max-age=31536000"
+	encode zstd gzip
+
+	# X-Forwarded-For from outside is replaced, not extended; event streams are not buffered
+	reverse_proxy api:8000
+}

@@ -58,6 +58,7 @@
 | `ANON_RETENTION_DAYS` | `30` | api (`expires_at`) | P6-T3 |
 | `COOKIE_SECURE` | `false` локально, `true` на AWS | api | P6-T3 |
 | `AUTH_SECRET` | **секрет**; локально dev-значення, з `COOKIE_SECURE=true` api з ним не стартує. Зміна виводить усіх з акаунтів | api | P7-T6 |
+| `TRUSTED_PROXIES` | `127.0.0.1`; у продакшні `*`, бо до api дістає лише Caddy | api | P8-T5 |
 | `WEB_DIR` | `apps/web`; в образі `/opt/web` | api | P7-T1 |
 | `ORT_INTRA_OP_THREADS` | `1` | worker | P6-T5 |
 | `MODEL_CACHE_DIR` | `/tmp/birdsound-models` | worker | P6-T5 |
@@ -94,18 +95,79 @@
 | Образи | GHCR (безкоштовно для публічних репо); ECR — альтернатива |
 | Бюджет | AWS Budgets: алерти на 50 % і 100 % місячного ліміту (ліміт — [open-questions Q-09](open-questions.md)) |
 
+### Що лежить у репозиторії
+
+| Файл | Навіщо |
+|---|---|
+| `infra/terraform/` | Сервер, бакети, роль, бюджет. `terraform validate` перевіряє CI |
+| `infra/compose/compose.prod.yml` | Відмінності продакшну: образи з GHCR, Caddy, S3 без ключів |
+| `infra/caddy/Caddyfile` | HTTPS із сертифікатом Let's Encrypt; `/metrics` і `/ready` зовні дають 404 |
+| `infra/deploy/deploy.sh` | Оновити сервер до версії |
+| `infra/deploy/rehearse.sh` | Репетиція деплою; CI запускає її на кожен push |
+| `.github/workflows/release.yml` | Тег → усі перевірки → образи в GHCR → підтвердження → деплой |
+
+### Перша установка
+
+Потрібно: акаунт AWS, домен, [Terraform](https://developer.hashicorp.com/terraform/install), `aws configure` на своєму комп'ютері.
+
+1. **Створити інфраструктуру.** У `infra/terraform/terraform.tfvars` (у git не потрапляє):
+
+   ```hcl
+   ssh_public_key     = "ssh-ed25519 AAAA..."
+   ssh_from           = ["<твоя адреса>/32"]
+   monthly_budget_usd = "80"
+   alert_email        = "..."
+   ```
+
+   ```bash
+   cd infra/terraform
+   terraform init
+   terraform plan      # прочитати, що буде створено; ціну перевірити в AWS Pricing Calculator
+   terraform apply
+   ```
+
+   Файл `terraform.tfstate` — єдиний запис про те, що створено. Не губити й не комітити.
+2. **Домен:** запис A → `address` з виводу Terraform.
+3. **Перший випуск:** `git tag v0.1.0 && git push origin v0.1.0`. Коли образи з'являться в GHCR, зробити обидва пакети публічними (GitHub → Packages → Package settings).
+4. **Налаштувати сервер:**
+
+   ```bash
+   ssh ubuntu@<address>
+   cd /opt/birdsound && git fetch --tags && git checkout v0.1.0
+   install -m 600 infra/deploy/env.production.example .env
+   nano .env                         # паролі: openssl rand -hex 32
+   infra/deploy/deploy.sh v0.1.0
+   ```
+5. **Зареєструвати модель** зі свого комп'ютера. База сервера доступна лише через тунель, а налаштування беруться з `.env` **поточної теки**. Тому потрібна окрема тека: порожня змінна на кшталт `S3_ENDPOINT=` не допоможе, значення візьметься з локального `.env`, і модель потрапить не туди.
+
+   ```bash
+   ssh -N -L 5434:127.0.0.1:5432 ubuntu@<address> &
+   mkdir -p ~/birdsound-prod && cd ~/birdsound-prod
+   install -m 600 /dev/null .env && nano .env
+   #   POSTGRES_HOST=127.0.0.1   POSTGRES_PORT=5434   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
+   #   S3_REGION, S3_BUCKET_MEDIA, S3_BUCKET_MODELS   (без S3_ENDPOINT і ключів: їх дасть aws configure)
+   repo=~/pet/birds-recognition
+   uv run --project $repo python -m birdsound_ml.export.register $repo/ml/models/<версія> --default
+   uv run --project $repo python -m birdsound_ml.data.publish_examples   # приклади співу
+   ```
+6. **Автоматичний деплой:** GitHub → Settings → Environments → `production` з Required reviewers; секрет `DEPLOY_SSH_KEY`; змінні `DEPLOY_HOST` і `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan <address>`, відбиток звірити). Доки `DEPLOY_HOST` порожній, тег лише публікує образи. SSH з GitHub потребує відкритого порту 22 для його адрес, а їх багато й вони змінюються: доки це не вирішено, запускай `deploy.sh` на сервері руками.
+
 ### Процес деплою
 
-1. Git-тег `vX.Y.Z` → CI збирає і пушить образи в GHCR (`:vX.Y.Z`).
-2. Ручне підтвердження job-а `deploy` (GitHub Environment `production`).
-3. Job по SSH (або SSM Run Command): `IMAGE_TAG=vX.Y.Z docker compose pull` → `docker compose run --rm migrate` → `docker compose up -d api beat` → rolling restart worker-а (див. нижче).
-4. Smoke-перевірка: `/ready` = 200, тестовий аналіз фікстури → `done`.
+`deploy.sh vX.Y.Z` робить по черзі:
 
-**Міграції** мають бути зворотно сумісними з попередньою версією коду (expand → migrate → contract), бо старий worker ще може обробляти задачі під час оновлення.
+1. Завантажує образи; бекапить базу; виконує міграції.
+2. Оновлює api, beat і Caddy. Сайт недоступний кілька секунд, поки стартує новий api.
+3. Запускає **другий** worker з новою версією і лише тоді зупиняє старий. Той за `SIGTERM` не бере нових задач і дораховує поточну (`stop_grace_period` 6 хв, більше за ліміт задачі).
+4. Перевіряє `/ready` і записує версію в `.env`.
+
+**Відкат** — та сама команда з попередньою версією. Тому міграції мають бути зворотно сумісними (expand → migrate → contract): старий код працює з новою схемою.
+
+**Репетиція в CI:** встановлює версію, завантажує шість десятихвилинних записів, посеред аналізу деплоїть наступну версію й вимагає, щоб усі шість стали `done`.
 
 ### Секрети
 
-AWS SSM Parameter Store (SecureString) → скрипт деплою рендерить `.env` на інстансі з правами `600`, використовуючи instance role. У GitHub Secrets — лише SSH-ключ деплою (або OIDC-роль для SSM). Секрети ніколи не потрапляють в образи і git.
+Лежать у `.env` на сервері (права `600`), крім доступу до AWS: контейнери беруть тимчасові ключі ролі інстансу через IMDSv2, і boto3 сам їх оновлює. SSM Parameter Store — якщо серверів стане більше одного. Секрети ніколи не потрапляють в образи й git.
 
 ### Бекапи і відновлення
 
@@ -148,7 +210,7 @@ curl -s localhost:8000/ready
 
 1. Нова модель зареєстрована (`register.py`) і пройшла гейт ([09-testing-and-quality](09-testing-and-quality.md#регресійний-гейт-моделі)).
 2. `UPDATE model_versions SET is_default` (через `register.py --default`) — нові аналізи з `model_version=None` отримують нову версію; аналізи вже в черзі зберігають свою `model_version_id`.
-3. Rolling restart worker-а: `docker compose up -d --scale worker=2 --no-recreate` → новий контейнер завантажує модель і стає `ready` → старий отримує `SIGTERM` (Celery warm shutdown дочікується поточних задач) → `--scale worker=1`.
+3. Перезапустити worker, щоб він завантажив модель наперед: `infra/deploy/deploy.sh <поточна версія>` (див. [Процес деплою](#процес-деплою)). Без цього її завантажить перша ж задача, на кілька секунд довше.
 4. Worker на старті кешує **кілька** версій моделей (дефолтну + ті, що згадуються в черзі), тому аналіз, створений зі старою версією, обробляється нею ж.
 5. Відкат — повернути `is_default` попередній версії; перезапуск не потрібен для нових аналізів, якщо стара версія ще в кеші worker-а.
 
@@ -354,11 +416,11 @@ dc logs --no-log-prefix --since 30m worker | grep '"analysis done"' | tail -20
 
 ```bash
 infra/backup/backup.sh
-grep CRON /var/log/syslog | tail -5
+grep birdsound-backup /var/log/syslog | tail -5
 df -h
 ```
 
-- **Скрипт руками працює** → не спрацював cron: перевірити `crontab -l`.
+- **Скрипт руками працює** → не спрацював cron: перевірити /etc/cron.d/birdsound-backup.
 - **`put postgres/...: AccessDenied`** → роль сервера втратила право писати в бакет.
 - **`service "postgres" is not running`** → дивись [NotReady](#notready).
 - **Перевірка:** `make restore-check`; алерт зникне протягом години.

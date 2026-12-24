@@ -26,6 +26,9 @@ class ApiSettings(PostgresSettings, RedisSettings, S3Settings, LogSettings):
     cookie_secure: bool = True
     # signs login cookies: whoever knows it can log in as anybody
     auth_secret: SecretStr = Field(default=SecretStr(DEV_AUTH_SECRET), min_length=32)
+    # who may tell the address of the visitor (X-Forwarded-For): addresses, or "*" when only the
+    # proxy can reach the api. A visitor who can do it has a new upload limit for every request
+    trusted_proxies: str = "127.0.0.1"
     # templates and static files; relative to the repository root on a developer machine
     web_dir: Path = Path("apps/web")
 

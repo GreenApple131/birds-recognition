@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dump the database into the backup bucket. Nightly on the server, `make backup` by hand.
-source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
-trap 'rm -rf "$work"' EXIT
+# shellcheck source=infra/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 # A file first, not a pipe into the storage: a dump that broke off half way must not be stored.
 dc exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$work/dump"

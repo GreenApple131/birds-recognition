@@ -37,7 +37,7 @@ def count_request(
 
 
 def client_address(request: Request) -> str:
-    """Behind the proxy uvicorn puts the real address here (``--proxy-headers``, P8)."""
+    """Behind a proxy uvicorn puts the real address here, see ``trusted_proxies``."""
     return request.client.host if request.client else "unknown"
 
 
