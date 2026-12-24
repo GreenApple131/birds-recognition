@@ -50,6 +50,7 @@
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `birdsound`, секрет; на AWS не задаються (instance role) | api, worker, s3-init, `s3`, mlflow | P0-T4 |
 | `S3_BUCKET_MEDIA`, `S3_BUCKET_MODELS` | `birdsound-media`, `birdsound-models` | api, worker, s3-init | P0-T4 |
 | `S3_BUCKET_MLFLOW` | `birdsound-mlflow` | s3-init, mlflow | P0-T4 |
+| `S3_BUCKET_BACKUPS` | `birdsound-backups` | `infra/backup`, worker (вік бекапу), s3-init | P8-T6 |
 | `IMAGE_TAG`, `MLFLOW_HOST_PORT`, `GRAFANA_ADMIN_PASSWORD` | `dev`, `5001`, секрет | лише compose | P0-T4 |
 | `MAX_UPLOAD_BYTES`, `MIN_DURATION_S` | `52428800`, `1` | api | P6-T3 |
 | `MAX_DURATION_S` | `600` | api (за заголовком файлу), worker (за декодованим звуком) | P6-T3, T5 |
@@ -110,11 +111,38 @@ AWS SSM Parameter Store (SecureString) → скрипт деплою ренде�
 
 | Що | Як | Зберігання |
 |---|---|---|
-| Postgres | `pg_dump -Fc` щоночі (cron-контейнер) → `s3://birdsound-backups/postgres/YYYY-MM-DD.dump` | 14 днів |
-| S3-медіа | не бекапиться (відновлюваний / тимчасовий контент); моделі — versioning бакета | — |
+| Postgres | `infra/backup/backup.sh` щоночі (cron на сервері) → `s3://birdsound-backups/postgres/<час>.dump` | 14 днів, правило lifecycle бакета |
+| S3-медіа | не бекапиться (відновлюваний / тимчасовий контент) | — |
 | Моделі | бакет з versioning + MLflow | постійно |
 
-**RPO** ≤ 24 год, **RTO** ≤ 1 год (демо-проєкт). Процедура відновлення перевіряється один раз у P8-T6 і документується тут: *TODO після P8-T6*.
+**RPO** ≤ 24 год: стільки даних можемо втратити. **RTO** ≤ 1 год: стільки часу на відновлення. Для демо цього досить.
+
+**Команди.** `make backup` — зробити зараз. `make restore-check` — відновити останній бекап у порожній тимчасовий Postgres і показати кількість рядків у таблицях; робочу базу не чіпає. CI виконує обидві на кожен push.
+
+**Як влаштовано:**
+- `pg_dump` працює в контейнері `postgres`, бо його версія має збігатися з версією сервера; у сховище файл кладе образ api (`python -m birdsound_db.backup`).
+- Дамп спершу стає файлом, його перевіряє `pg_restore --list`, і лише тоді він іде в S3. Обірваний дамп туди не потрапить.
+- Серверу досить права **писати** в бакет бекапів. Видаляє старі сам S3, тож зламаний сервер не знищить копії.
+- У дампі є пошти й хеші паролів: тимчасові файли читає лише власник (`umask 077`), бакет закритий.
+- Видалені користувачем дані лишаються в бекапах ще до 14 днів.
+
+**Тренування (P8-T6, 2026-12-24, Mac):** `make restore-check` — 1 с на відновлення 78 КБ (60 аналізів), кількість рядків у всіх таблицях збіглася з робочою базою. На сервері додасться час на завантаження файла і запуск контейнера.
+
+**Відновити робочу базу** (перевірено на тимчасових базах). Стара лишається поруч, доки не переконаєшся, що все гаразд:
+
+```bash
+dc() { docker compose --env-file .env -f infra/compose/compose.yml "$@"; }
+dc stop api worker beat
+dc run --rm --no-deps -T api python -m birdsound_db.backup get > /tmp/db.dump   # або get <ключ>
+dc exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" restored &&
+  pg_restore -U "$POSTGRES_USER" -d restored --no-owner --exit-on-error' < /tmp/db.dump
+dc exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
+  -c "ALTER DATABASE \"$POSTGRES_DB\" RENAME TO broken" \
+  -c "ALTER DATABASE restored RENAME TO \"$POSTGRES_DB\""'
+rm /tmp/db.dump
+make up                      # migrate доведе схему до поточної версії
+curl -s localhost:8000/ready
+```
 
 ## Оновлення моделі без даунтайму
 
@@ -166,6 +194,7 @@ docker compose -f infra/compose/compose.yml logs --no-log-prefix api worker | gr
 | `birdsound_queue_length` | gauge | `queue` | worker (питає Redis у момент збору) |
 | `birdsound_detection_max_confidence` | histogram | `species` | worker |
 | `birdsound_analysis_empty_total` | counter | — | worker |
+| `birdsound_last_backup_timestamp_seconds` | gauge | — | worker (раз на годину дивиться в бакет) |
 | `birdsound_model_info` | gauge (=1) | `model_version`, `config_hash` | worker |
 
 Bucket-и гістограми тривалості: `0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 60, 120, 300`.
@@ -201,7 +230,8 @@ Bucket-и гістограми тривалості: `0.05, 0.1, 0.25, 0.5, 1, 2
 | `AnalysisFailureRate` | понад 10 % аналізів невдалі за 15 хв, якщо їх було більше 5; пошкоджені файли не рахуються | critical |
 | `QueueBacklog` | у черзі понад 20 задач протягом 10 хв | warning |
 | `SlowAnalysis` | p95 аналізу > 30 с протягом 15 хв | warning |
-| `DiskFull`, `BackupMissing` | вільно < 20 % на EBS; немає бекапу 26 год | warning; разом з AWS (P8-T4, P8-T6) |
+| `BackupMissing` | останньому бекапу понад 26 год; мовчить, доки не було жодного | warning |
+| `DiskFull` | вільно < 20 % на EBS | warning; разом з AWS (P8-T4) |
 | `ConfidenceDrift` (stretch) | PSI розподілу `max_confidence` > 0.2 за тиждень | info; [P9-T4](08-detailed-plan.md#p9-t4-моніторинг-дрейфу-впевненостей) |
 
 **Telegram.** Без налаштування алерти видно лише в Grafana (Alerting → Alert rules). Щоб отримувати повідомлення:
@@ -317,6 +347,21 @@ dc logs --no-log-prefix --since 30m worker | grep '"analysis done"' | tail -20
 - **`decode`, `features`, `inference` разом** → бракує процесора. На AWS перевір `CPUCreditBalance`.
 - **`persist`** → повільне сховище або база.
 - **Лише `audio_s` великі** → це довгі записи, а не проблема. Якщо так постійно, підняти поріг.
+
+#### BackupMissing
+
+**Симптом:** сайт працює, але в разі аварії втратимо більше ніж добу даних.
+
+```bash
+infra/backup/backup.sh
+grep CRON /var/log/syslog | tail -5
+df -h
+```
+
+- **Скрипт руками працює** → не спрацював cron: перевірити `crontab -l`.
+- **`put postgres/...: AccessDenied`** → роль сервера втратила право писати в бакет.
+- **`service "postgres" is not running`** → дивись [NotReady](#notready).
+- **Перевірка:** `make restore-check`; алерт зникне протягом години.
 
 ## Джерела
 

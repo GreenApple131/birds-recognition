@@ -2,6 +2,7 @@
 without Celery: what matters is the state in Postgres, S3 and Redis after every step.
 """
 
+import dataclasses
 import io
 import json
 import uuid
@@ -25,9 +26,12 @@ from birdsound_api.schemas import AnalysisOut
 from birdsound_api.services import Services
 from birdsound_common.storage import ObjectStorage, StorageError
 from birdsound_db.analyses import event, event_channel
+from birdsound_db.backup import PREFIX, key_for
 from birdsound_db.models import Analysis, AnalysisStatus, Detection, ModelVersion, Recording
 from birdsound_worker import purge, startup
 from birdsound_worker.analysis import MAX_ATTEMPTS, Outcome, run_analysis
+from birdsound_worker.backup_watch import watch_backups
+from birdsound_worker.metrics import LAST_BACKUP
 from birdsound_worker.model_store import ModelMismatchError
 from birdsound_worker.purge import purge_expired
 from birdsound_worker.reaper import reap
@@ -580,3 +584,20 @@ def test_the_message_carries_the_request_id(
     assert answer.status_code == 201
     (message,) = services.redis.lrange("celery", 0, -1)
     assert json.loads(message)["headers"]["request_id"] == "abc-3"
+
+
+def test_age_of_the_last_backup_is_known(worker: Runtime, services: Services) -> None:
+    media = services.media
+    settings = worker.settings.model_copy(update={"s3_bucket_backups": media.bucket})
+    watching = dataclasses.replace(worker, settings=settings)
+    LAST_BACKUP.set(0)
+    try:
+        watch_backups(watching)
+        assert LAST_BACKUP._value.get() == 0  # none yet: no false age
+        media.put(key_for(datetime.now(UTC)), b"dump")
+        watch_backups(worker)  # without a bucket nobody looks
+        assert LAST_BACKUP._value.get() == 0
+        watch_backups(watching)
+        assert LAST_BACKUP._value.get() == pytest.approx(datetime.now(UTC).timestamp(), abs=60)
+    finally:
+        media.delete_prefix(PREFIX)

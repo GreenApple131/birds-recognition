@@ -29,6 +29,7 @@ x-app-env: &app-env
   S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env, see .env.example}
   S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:?set S3_BUCKET_MEDIA in .env, see .env.example}
   S3_BUCKET_MODELS: ${S3_BUCKET_MODELS:?set S3_BUCKET_MODELS in .env, see .env.example}
+  S3_BUCKET_BACKUPS: ${S3_BUCKET_BACKUPS:-birdsound-backups}
   S3_BUCKET_MLFLOW: ${S3_BUCKET_MLFLOW:?set S3_BUCKET_MLFLOW in .env, see .env.example}
 
 # Limits have defaults in ApiSettings, so an older .env keeps working.

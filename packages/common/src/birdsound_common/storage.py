@@ -9,6 +9,8 @@ has had the public address from the start. Signing is pure arithmetic, no reques
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -32,6 +34,12 @@ class StorageError(Exception):
 
 class ObjectNotFoundError(StorageError):
     """There is no object with this key; a retry will not help."""
+
+
+@dataclass(frozen=True)
+class StoredObject:
+    key: str
+    modified: datetime
 
 
 def s3_client(settings: S3Settings, endpoint: "HttpUrl | None") -> "S3Client":
@@ -106,6 +114,19 @@ class ObjectStorage:
         return self._signer.generate_presigned_url(
             "get_object", Params={"Bucket": self.bucket, "Key": key}, ExpiresIn=ttl_s
         )
+
+    def newest(self, prefix: str) -> StoredObject | None:
+        """The object written last among those whose key starts with ``prefix``."""
+        with _translated(f"list {prefix}"):
+            pages = self.client.get_paginator("list_objects_v2").paginate(
+                Bucket=self.bucket, Prefix=prefix
+            )
+            found = [
+                StoredObject(item["Key"], item["LastModified"])
+                for page in pages
+                for item in page.get("Contents", [])
+            ]
+        return max(found, key=lambda one: (one.modified, one.key), default=None)
 
     def delete_prefix(self, prefix: str) -> int:
         """Delete everything in the "folder" ``prefix``; returns how many objects there were.

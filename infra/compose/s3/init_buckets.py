@@ -12,6 +12,7 @@ from birdsound_common.storage import s3_client
 
 class InitSettings(S3Settings):
     s3_bucket_mlflow: str  # only this script and the mlflow service know this bucket
+    s3_bucket_backups: str
 
 
 def main() -> None:
@@ -22,6 +23,7 @@ def main() -> None:
         settings.s3_bucket_media: False,
         settings.s3_bucket_models: True,
         settings.s3_bucket_mlflow: False,
+        settings.s3_bucket_backups: False,
     }
     for bucket, versioned in buckets.items():
         # HeadBucket, not "create and catch": in us-east-1 S3 answers 200 to CreateBucket

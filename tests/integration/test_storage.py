@@ -1,5 +1,6 @@
 """P6-T2: the storage adapter against the local RustFS."""
 
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -45,6 +46,16 @@ def test_missing_object(storage: ObjectStorage, folder: str, tmp_path: Path) -> 
         storage.get(folder + "nothing")
     with pytest.raises(ObjectNotFoundError):
         storage.get_file(folder + "nothing", tmp_path / "nothing")
+
+
+def test_newest_is_the_one_written_last(storage: ObjectStorage, folder: str) -> None:
+    assert storage.newest(folder) is None
+    storage.put(folder + "b", b"old")
+    time.sleep(1.1)  # S3 keeps whole seconds
+    storage.put(folder + "a", b"new")
+    newest = storage.newest(folder)
+    assert newest is not None
+    assert newest.key == folder + "a"
 
 
 def test_presigned_url_opens_from_the_host(storage: ObjectStorage, folder: str) -> None:

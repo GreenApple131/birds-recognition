@@ -1,7 +1,7 @@
 # Developer entry points. `make` (no target) lists them.
 .DEFAULT_GOAL := help
 .PHONY: help install hooks lint format test test-integration test-e2e pre-commit \
-	coverage nb report model build up up-ml up-obs down ps logs
+	coverage backup restore-check nb report model build up up-ml up-obs down ps logs
 
 UV := uv run
 # --env-file: .env sits in the repo root, while compose would look for it next to compose.yml.
@@ -70,6 +70,12 @@ model: ## Package a run and register it: make model RUN=ml/runs/<id> VERSION=cnn
 	@test -n "$(RUN)" -a -n "$(VERSION)" || { echo "usage: make model RUN=ml/runs/<id> VERSION=cnn-0.1.0" >&2; exit 1; }
 	$(UV) python -m birdsound_ml.export.to_onnx $(RUN) $(VERSION)
 	$(UV) python -m birdsound_ml.export.register ml/models/$(VERSION) $(ARGS)
+
+backup: .env ## Dump the database into the backup bucket (the stack must run)
+	infra/backup/backup.sh
+
+restore-check: .env ## Restore the newest backup into a throw-away Postgres and count the rows
+	infra/backup/restore_check.sh
 
 build: .env ## Build the api/worker images
 	$(COMPOSE) build

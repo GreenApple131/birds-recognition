@@ -29,6 +29,7 @@ from birdsound_worker.settings import WorkerSettings
 HEARTBEAT_INTERVAL_S = 30.0
 REAPER_INTERVAL_S = 60.0
 PURGE_INTERVAL_S = 3600.0
+BACKUP_WATCH_INTERVAL_S = 3600.0
 SOFT_TIME_LIMIT_S = 300  # the task gets an exception and marks the analysis as failed
 TIME_LIMIT_S = 360  # the process is killed; the reaper finishes the paperwork
 # Redis hands a message out again when it is not acknowledged for this long. It must be longer
@@ -74,6 +75,11 @@ def create_celery_app(settings: WorkerSettings) -> Celery:
                 "task": "birdsound_worker.tasks.purge_expired_recordings",
                 "schedule": PURGE_INTERVAL_S,
                 "options": {"expires": PURGE_INTERVAL_S},
+            },
+            "watch-backups": {
+                "task": "birdsound_worker.tasks.watch_backups",
+                "schedule": BACKUP_WATCH_INTERVAL_S,
+                "options": {"expires": BACKUP_WATCH_INTERVAL_S},
             },
         },
     )

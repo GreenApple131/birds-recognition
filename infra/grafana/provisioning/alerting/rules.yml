@@ -190,3 +190,29 @@ groups:
               type: threshold
               expression: A
               conditions: [{evaluator: {type: gt, params: [30]}}]
+      - uid: backupmissing
+        title: BackupMissing
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Останньому бекапу бази понад 26 годин"
+          runbook_url: https://github.com/GreenApple131/birds-recognition/blob/main/docs/10-ops-and-deploy.md#backupmissing
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                (time() - max(birdsound_last_backup_timestamp_seconds > 0)) / 3600
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{evaluator: {type: gt, params: [26]}}]

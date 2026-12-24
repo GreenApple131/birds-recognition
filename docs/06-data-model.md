@@ -164,7 +164,7 @@ erDiagram
 | `birdsound-media` | `species/{code}/example.{ext}` | Еталонний запис (лише якщо ліцензія дозволяє копіювання) | сід-скрипт | Постійно |
 | `birdsound-models` | `models/{model_version}/model.onnx`, `config.json`, `model_card.md`, `metrics.json` | Артефакти моделі | `ml/export/register.py` | Постійно (versioning бакета увімкнено) |
 | `birdsound-mlflow` | `mlflow/...` | Артефакти MLflow | MLflow server | Постійно |
-| `birdsound-backups` | `postgres/{YYYY-MM-DD}.dump` | `pg_dump -Fc` | cron на EC2 | 14 днів (lifecycle rule) |
+| `birdsound-backups` | `postgres/{YYYY-MM-DDTHHMMSSZ}.dump` | `pg_dump -Fc` | cron на EC2 | 14 днів (lifecycle rule) |
 
 Правила: усі бакети приватні; браузер отримує лише presigned GET з TTL 15 хв; ключі містять тільки UUID (без імен файлів користувача — ім'я зберігається в БД).
 
@@ -178,4 +178,4 @@ erDiagram
 | Видалення | Soft delete (`deleted_at`, запис зникає з API одразу) → `purge_expired` видаляє об'єкти S3, потім рядки (каскад). Порядок «спершу S3, потім БД» — щоб не лишилось «сиріт» у сховищі без посилань |
 | Незавершені multipart-завантаження S3 | Lifecycle rule: abort через 1 день |
 | Бекапи БД | 14 днів (lifecycle) |
-| Логи | 14 днів у Docker log rotation; без PII, крім IP у access-логах (7 днів) |
+| Логи | 5 файлів по 10 МБ на контейнер (Docker rotation); без пошт і адрес клієнтів |

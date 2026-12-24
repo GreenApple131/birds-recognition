@@ -200,6 +200,11 @@ jobs:
       - name: pytest (e2e)
         run: make test-e2e
 
+      - name: Backup and restore
+        run: make backup restore-check
+        env:
+          IMAGE_TAG: ci
+
       - name: Container logs
         if: failure()
         run: docker compose --env-file .env -f infra/compose/compose.yml logs --tail 100

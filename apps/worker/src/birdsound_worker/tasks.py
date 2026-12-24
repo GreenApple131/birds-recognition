@@ -51,6 +51,13 @@ def purge_expired_recordings() -> None:
     purge_expired(runtime())
 
 
+@shared_task(name="birdsound_worker.tasks.watch_backups")
+def watch_backups() -> None:
+    from birdsound_worker import backup_watch
+
+    backup_watch.watch_backups(runtime())
+
+
 @shared_task(name="birdsound_worker.tasks.reap_stuck_analyses")
 def reap_stuck_analyses() -> None:
     from birdsound_worker.reaper import reap

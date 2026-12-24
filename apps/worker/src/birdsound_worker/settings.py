@@ -14,3 +14,5 @@ class WorkerSettings(PostgresSettings, RedisSettings, S3Settings, LogSettings):
     ort_intra_op_threads: PositiveInt = 1
     model_cache_dir: Path = Path("/tmp/birdsound-models")
     worker_metrics_port: PositiveInt = 9808
+    # where to look for the age of the last backup; without it nobody looks
+    s3_bucket_backups: str | None = None

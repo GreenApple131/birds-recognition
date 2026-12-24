@@ -44,6 +44,12 @@ MODEL_INFO = Gauge(
     multiprocess_mode="max",
 )
 
+LAST_BACKUP = Gauge(
+    "birdsound_last_backup_timestamp_seconds",
+    "When the newest database backup was written",
+    multiprocess_mode="max",
+)
+
 logger = logging.getLogger(__name__)
 
 
