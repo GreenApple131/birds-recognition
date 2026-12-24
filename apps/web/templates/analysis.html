@@ -14,4 +14,14 @@
 <div hx-ext="sse" sse-connect="/api/v1/analyses/{{ analysis.id }}/events" sse-close="end">
   {% include "fragments/analysis.html" %}
 </div>
+{% if may_delete %}
+<p class="own">
+  <button type="button" class="link danger" hx-delete="/api/v1/recordings/{{ recording.id }}"
+          hx-confirm="Видалити цей запис назавжди?" hx-target="main">Видалити запис</button>
+  {% if recording.expires_at %}
+  <span class="hint">Без акаунта він зникне {{ recording.expires_at.strftime("%d.%m.%Y") }}.
+    <a href="/login">Увійдіть</a>, щоб зберегти.</span>
+  {% endif %}
+</p>
+{% endif %}
 {% endblock %}

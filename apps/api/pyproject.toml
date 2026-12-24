@@ -4,12 +4,14 @@ version = "0.1.0"
 description = "FastAPI service: uploads, analyses, results, SSE, server-rendered UI"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "argon2-cffi>=25.1",
     "audio-core",
     "birdsound-common",
     "birdsound-db",
     "celery[redis]>=5.7.0",
     "fastapi>=0.168.3",
     "jinja2>=3.1",
+    "pyjwt>=2.10",
     "python-multipart>=0.0.37",
     "redis>=8.2",
     "sqlalchemy>=2.1.10",

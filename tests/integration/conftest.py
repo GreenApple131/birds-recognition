@@ -46,7 +46,7 @@ def empty_database() -> Iterator[URL]:
 def api_settings(empty_database: URL) -> ApiSettings:
     """The application in its own database and Redis namespace, with small limits."""
     command.upgrade(alembic_config(empty_database), "head")
-    base = load_settings(ApiSettings)
+    base = load_settings(ApiSettings, cookie_secure=False)
     return ApiSettings.model_validate(
         base.model_dump()
         | {

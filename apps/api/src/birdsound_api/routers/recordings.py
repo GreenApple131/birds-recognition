@@ -1,6 +1,7 @@
 """``/api/v1/recordings``: upload a file, read its description."""
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -9,15 +10,16 @@ from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from birdsound_api.access import visible_recording
+from birdsound_api.access import is_owner, visible_recording
 from birdsound_api.analyses import new_analysis, require_model
+from birdsound_api.auth import ViewerDep
 from birdsound_api.errors import ApiError, not_found
 from birdsound_api.idempotency import IdempotencyKey, once
 from birdsound_api.metrics import UPLOADS_REJECTED
 from birdsound_api.rate_limit import limit_requests, limit_uploads
 from birdsound_api.rendering import is_htmx
 from birdsound_api.schemas import RecordingCreated, RecordingOut
-from birdsound_api.services import AnonSessionDep, DbDep, Services, ServicesDep
+from birdsound_api.services import AnonSessionDep, DbDep, KnownSessionDep, Services, ServicesDep
 from birdsound_api.uploads import (
     CheckedAudio,
     StoredUpload,
@@ -64,6 +66,7 @@ async def upload_recording(
     response: Response,
     services: ServicesDep,
     anon_session: AnonSessionDep,
+    viewer: ViewerDep,
     idempotency_key: IdempotencyKey = None,
 ) -> RecordingCreated:
     """Only the body is read asynchronously; ffprobe, S3 and SQL block, so they get a thread."""
@@ -74,7 +77,7 @@ async def upload_recording(
                 _receive,
                 services,
                 file_from(form),
-                anon_session,
+                Owner(viewer.id if viewer else None, anon_session),
                 idempotency_key,
                 auto_analyze=flag_from(form, "auto_analyze", default=True),
             )
@@ -90,8 +93,8 @@ async def upload_recording(
 
 
 @router.get("/{recording_id}", dependencies=[Depends(limit_requests)])
-def get_recording(recording_id: uuid.UUID, db: DbDep) -> RecordingOut:
-    return RecordingOut.model_validate(visible_recording(db, recording_id))
+def get_recording(recording_id: uuid.UUID, db: DbDep, viewer: ViewerDep) -> RecordingOut:
+    return RecordingOut.model_validate(visible_recording(db, recording_id, viewer))
 
 
 @router.get(
@@ -100,19 +103,45 @@ def get_recording(recording_id: uuid.UUID, db: DbDep) -> RecordingOut:
     status_code=307,
     response_class=RedirectResponse,
 )
-def get_audio(recording_id: uuid.UUID, db: DbDep, services: ServicesDep) -> str:
+def get_audio(recording_id: uuid.UUID, db: DbDep, services: ServicesDep, viewer: ViewerDep) -> str:
     """The MP3 copy, once the worker has made it. Never the original: anyone with the link can
     listen, and phones write the place of the recording into the file."""
-    recording = visible_recording(db, recording_id)
+    recording = visible_recording(db, recording_id, viewer)
     if recording.preview_key is None:
         raise not_found("Audio")
     return services.media.presign_get(recording.preview_key)
 
 
+@router.delete("/{recording_id}", dependencies=[Depends(limit_requests)])
+def delete_recording(
+    request: Request,
+    recording_id: uuid.UUID,
+    db: DbDep,
+    services: ServicesDep,
+    viewer: ViewerDep,
+    anon_session: KnownSessionDep,
+) -> Response:
+    """Gone at once for everybody; the clean-up task removes the files within the hour."""
+    recording = visible_recording(db, recording_id, viewer)
+    if not is_owner(recording, viewer, anon_session):
+        raise not_found("Recording")
+    recording.deleted_at = datetime.now(UTC)
+    db.commit()
+    if is_htmx(request):
+        return services.pages.render("fragments/deleted.html")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@dataclass(frozen=True)
+class Owner:
+    user_id: uuid.UUID | None
+    anon_session: uuid.UUID
+
+
 def _receive(
     services: Services,
     file: UploadFile,
-    anon_session: uuid.UUID,
+    owner: Owner,
     key: uuid.UUID | None,
     *,
     auto_analyze: bool,
@@ -127,7 +156,7 @@ def _receive(
                 max_duration_s=settings.max_duration_s,
             )
             name = clean_filename(file.filename)
-            created = _save(services, upload, audio, name, anon_session, auto_analyze=auto_analyze)
+            created = _save(services, upload, audio, name, owner, auto_analyze=auto_analyze)
             if created.analysis_id is not None:
                 enqueue(services.sessions, created.analysis_id, services.queue.send_analysis)
             return created.model_dump(mode="json")
@@ -144,7 +173,7 @@ def _save(
     upload: StoredUpload,
     audio: CheckedAudio,
     filename: str,
-    anon_session: uuid.UUID,
+    owner: Owner,
     *,
     auto_analyze: bool,
 ) -> RecordingCreated:
@@ -158,7 +187,8 @@ def _save(
     now = datetime.now(UTC)
     recording = Recording(
         id=recording_id,
-        anon_session_id=anon_session,
+        user_id=owner.user_id,
+        anon_session_id=owner.anon_session if owner.user_id is None else None,
         original_filename=filename,
         storage_key=f"{folder}original.{audio.extension}",
         content_type=audio.content_type,
@@ -169,7 +199,10 @@ def _save(
         channels=audio.channels,
         sha256=upload.sha256,
         created_at=now,
-        expires_at=now + timedelta(days=services.settings.anon_retention_days),
+        # recordings of a user stay until the user deletes them
+        expires_at=None
+        if owner.user_id is not None
+        else now + timedelta(days=services.settings.anon_retention_days),
     )
     services.media.put_file(recording.storage_key, upload.path, content_type=audio.content_type)
     try:

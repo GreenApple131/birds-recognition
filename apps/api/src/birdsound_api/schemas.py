@@ -63,6 +63,29 @@ class AnalysisResultOut(BaseModel):
     species: list[SpeciesResultOut]  # the most confident first; empty: no birds
 
 
+class AccountOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    email: str
+    csrf_token: str  # send it as X-CSRF-Token with every request that changes something
+
+
+class AnalysisListItem(BaseModel):
+    id: UUID
+    recording_id: UUID
+    original_filename: str
+    duration_s: float
+    status: AnalysisStatus
+    top_species: list[str]  # up to 3 codes, the most confident first
+    created_at: datetime
+
+
+class HistoryOut(BaseModel):
+    items: list[AnalysisListItem]
+    next_cursor: str | None
+
+
 class SpeciesOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

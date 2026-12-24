@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Мої записи — BirdSound ID{% endblock %}
+{% block main %}
+<h1>Мої записи</h1>
+{% if history["items"] %}
+<table class="card found history">
+  <thead>
+    <tr><th scope="col">Запис</th><th scope="col">Кого чути</th><th scope="col">Коли</th><th><span class="hidden">Дії</span></th></tr>
+  </thead>
+  <tbody>
+    {% include "fragments/history_rows.html" %}
+  </tbody>
+</table>
+{% else %}
+<p class="lead">Тут з'являться ваші записи.</p>
+<p><a class="button" href="/">Розпізнати перший</a></p>
+{% endif %}
+<p class="hint">{{ viewer.email }}</p>
+{% endblock %}

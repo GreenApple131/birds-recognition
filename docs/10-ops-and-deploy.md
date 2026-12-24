@@ -56,6 +56,7 @@
 | `RATE_LIMIT_UPLOADS`, `RATE_LIMIT_REQUESTS` | `20` на годину, `120` на хвилину, з однієї адреси | api | P6-T3 |
 | `ANON_RETENTION_DAYS` | `30` | api (`expires_at`) | P6-T3 |
 | `COOKIE_SECURE` | `false` локально, `true` на AWS | api | P6-T3 |
+| `AUTH_SECRET` | **секрет**; локально dev-значення, з `COOKIE_SECURE=true` api з ним не стартує. Зміна виводить усіх з акаунтів | api | P7-T6 |
 | `WEB_DIR` | `apps/web`; в образі `/opt/web` | api | P7-T1 |
 | `ORT_INTRA_OP_THREADS` | `1` | worker | P6-T5 |
 | `MODEL_CACHE_DIR` | `/tmp/birdsound-models` | worker | P6-T5 |

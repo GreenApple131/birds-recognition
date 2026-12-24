@@ -47,6 +47,14 @@ def example_vars() -> dict[str, str | None]:
     return dotenv_values(ENV_EXAMPLE)
 
 
+def test_production_needs_its_own_auth_secret(env_example: Path) -> None:
+    with pytest.raises(ConfigError, match="AUTH_SECRET"):
+        load_settings(ApiSettings, _env_file=env_example, cookie_secure=True)
+    load_settings(ApiSettings, _env_file=env_example, cookie_secure=True, auth_secret="x" * 40)
+    with pytest.raises(ConfigError, match="AUTH_SECRET"):
+        load_settings(ApiSettings, _env_file=env_example, auth_secret="short")
+
+
 # --- .env.example <-> Settings -------------------------------------------------------
 
 

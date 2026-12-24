@@ -36,7 +36,7 @@ def count_request(
         )
 
 
-def _client(request: Request) -> str:
+def client_address(request: Request) -> str:
     """Behind the proxy uvicorn puts the real address here (``--proxy-headers``, P8)."""
     return request.client.host if request.client else "unknown"
 
@@ -45,7 +45,7 @@ def limit_uploads(request: Request, services: ServicesDep) -> None:
     count_request(
         services.redis,
         "uploads",
-        _client(request),
+        client_address(request),
         limit=services.settings.rate_limit_uploads,
         window_s=3600,
     )
@@ -55,7 +55,7 @@ def limit_requests(request: Request, services: ServicesDep) -> None:
     count_request(
         services.redis,
         "requests",
-        _client(request),
+        client_address(request),
         limit=services.settings.rate_limit_requests,
         window_s=60,
     )

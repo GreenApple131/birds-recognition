@@ -57,6 +57,7 @@ class Pages:
             "Referrer-Policy": "same-origin",
             "X-Content-Type-Options": "nosniff",
             "Vary": "HX-Request",
+            "Cache-Control": "private, no-cache",
         }
         return HTMLResponse(html, status_code=status, headers=security | (headers or {}))
 

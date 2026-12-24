@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse, StreamingResponse
 
 from birdsound_api.access import visible_analysis, visible_recording
 from birdsound_api.analyses import new_analysis, require_model, result_of
+from birdsound_api.auth import ViewerDep
 from birdsound_api.errors import not_found
 from birdsound_api.events import State, analysis_events
 from birdsound_api.idempotency import IdempotencyKey, once
@@ -25,13 +26,14 @@ def start_analysis(
     response: Response,
     services: ServicesDep,
     db: DbDep,
+    viewer: ViewerDep,
     body: AnalysisCreate | None = None,
     idempotency_key: IdempotencyKey = None,
 ) -> AnalysisOut:
     version = (body or AnalysisCreate()).model_version
 
     def create() -> dict[str, Any]:
-        visible_recording(db, recording_id)
+        visible_recording(db, recording_id, viewer)
         analysis = new_analysis(db, recording_id, require_model(db, version))
         db.commit()
         enqueue(services.sessions, analysis.id, services.queue.send_analysis)
@@ -47,20 +49,22 @@ def start_analysis(
 
 
 @router.get("/analyses/{analysis_id}")
-def get_analysis(analysis_id: uuid.UUID, db: DbDep) -> AnalysisOut:
-    analysis = visible_analysis(db, analysis_id)
+def get_analysis(analysis_id: uuid.UUID, db: DbDep, viewer: ViewerDep) -> AnalysisOut:
+    analysis = visible_analysis(db, analysis_id, viewer)
     return AnalysisOut.of(analysis, result_of(db, analysis))
 
 
 @router.get("/analyses/{analysis_id}/events", response_class=StreamingResponse)
-def follow_analysis(analysis_id: uuid.UUID, services: ServicesDep) -> StreamingResponse:
+def follow_analysis(
+    analysis_id: uuid.UUID, services: ServicesDep, viewer: ViewerDep
+) -> StreamingResponse:
     """``text/event-stream`` with ``event: status``, from the current state to the last one."""
 
     def read_state() -> State:
         # a session of its own for every look: a stream lasts minutes, and one that kept its
         # connection would soon leave none for the other requests
         with services.sessions() as db:
-            analysis = visible_analysis(db, analysis_id)
+            analysis = visible_analysis(db, analysis_id, viewer)
             return analysis.status, event(analysis.id, analysis.status, analysis.progress)
 
     read_state()  # an unknown id must be a 404, not an open stream with an error in it
@@ -73,8 +77,10 @@ def follow_analysis(analysis_id: uuid.UUID, services: ServicesDep) -> StreamingR
 
 
 @router.get("/analyses/{analysis_id}/spectrogram", status_code=307, response_class=RedirectResponse)
-def get_spectrogram(analysis_id: uuid.UUID, db: DbDep, services: ServicesDep) -> str:
-    key = visible_analysis(db, analysis_id).spectrogram_key
+def get_spectrogram(
+    analysis_id: uuid.UUID, db: DbDep, services: ServicesDep, viewer: ViewerDep
+) -> str:
+    key = visible_analysis(db, analysis_id, viewer).spectrogram_key
     if key is None:
         raise not_found("Spectrogram")
     return services.media.presign_get(key)

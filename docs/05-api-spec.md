@@ -35,15 +35,19 @@
 | HTTP | `code` | Коли |
 |---|---|---|
 | 400 | `bad_request` | Некоректний multipart, відсутнє поле `file` |
-| 401 | `unauthorized` | v1: ендпоінт потребує логіну |
+| 401 | `unauthorized` | Ендпоінт потребує логіну |
+| 401 | `wrong_credentials` | Неправильна пошта або пароль (одна відповідь на обидва випадки) |
+| 403 | `csrf_failed` | Немає або неправильний `X-CSRF-Token`; для входу й реєстрації — запит з іншого сайту |
 | 404 | `not_found` | Ресурс не існує або належить іншому користувачу |
 | 409 | `analysis_in_progress` | Новий аналіз для запису, у якого є аналіз у `uploaded/queued/processing` з тією самою `model_version` |
 | 409 | `idempotency_conflict` | Той самий `Idempotency-Key` з іншим тілом запиту |
 | 409 | `request_in_progress` | Перший запит із цим `Idempotency-Key` ще виконується; повторити через `Retry-After` |
+| 409 | `email_taken` | Реєстрація з поштою, яка вже має акаунт |
 | 413 | `file_too_large` | > `MAX_UPLOAD_BYTES` (50 МБ) |
 | 415 | `unsupported_media` | ffprobe не розпізнав аудіо або кодек не в білому списку |
 | 422 | `validation_error` | Помилка Pydantic-валідації (поле `errors[]`) |
 | 422 | `duration_exceeded` / `duration_too_short` | Тривалість > 600 с або < 1 с |
+| 422 | `invalid_email` / `invalid_password` | Реєстрація: не адреса; пароль коротший за 10 або довший за 200 символів |
 | 422 | `unknown_model_version` | `model_version` не існує або неактивна |
 | 429 | `rate_limited` | Перевищено ліміт |
 | 500 | `internal_error` | Помилка в коді; подробиці лише в логах, за `request_id` |
@@ -77,6 +81,7 @@
 | `GET /api/v1/species` | MVP | Список видів, які знає модель |
 | `GET /api/v1/species/{code}` | v1 | Деталі виду |
 | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` | v1 | Акаунти ([ADR-0009](adr/0009-auth-anonymous-mvp.md)) |
+| `GET /api/v1/me` | v1 | Хто увійшов і його `csrf_token` |
 | `GET /api/v1/me/analyses` | v1 | Історія користувача |
 | `GET /api/v1/models` | stretch | Активні версії моделей (F12) |
 | `WS /api/v1/live` | stretch | Live-розпізнавання |
@@ -252,6 +257,17 @@ class ExampleRecordingOut(BaseModel):
 ```
 
 `GET /species` — без пагінації (≤ 20 записів), `Cache-Control: max-age=3600`.
+
+### `POST /api/v1/auth/register`, `/login`, `/logout`
+
+Поля форми (`application/x-www-form-urlencoded`): `email`, `password`. Відповідь — `AccountOut` (`id`, `email`, `csrf_token`) і cookie `access_token` (JWT HS256 на 30 днів, `HttpOnly`, `SameSite=Lax`). Анонімні записи цього браузера переходять в акаунт і більше не мають строку. `logout` → `204`, видаляє обидві cookie.
+
+- **CSRF:** кожен запит, який щось змінює, від користувача, що увійшов, має нести заголовок `X-CSRF-Token`. Токен — у відповіді входу, в `GET /me` і в HTML-сторінках.
+- **Ліміт:** 30 спроб за 15 хв з адреси, 10 — на одну пошту.
+
+### `DELETE /api/v1/recordings/{recording_id}`
+
+`204`. Дозволено власнику: користувачу або, для анонімного запису, браузеру з тією самою `anon_session`. Для решти — `404`. Запис зникає одразу, файли прибирає `purge_expired`.
 
 ### `GET /api/v1/me/analyses` (v1)
 

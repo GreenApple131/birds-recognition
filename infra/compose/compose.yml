@@ -40,6 +40,7 @@ x-api-env: &api-env
   RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-120}
   ANON_RETENTION_DAYS: ${ANON_RETENTION_DAYS:-30}
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  AUTH_SECRET: ${AUTH_SECRET:-development-only-secret-do-not-deploy}
 
 x-worker-env: &worker-env
   <<: *app-env

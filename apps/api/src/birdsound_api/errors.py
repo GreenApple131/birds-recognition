@@ -84,6 +84,7 @@ def _for_people(request: Request, error: ApiError) -> Response:
         "fragments/error.html" if is_htmx(request) else "error.html",
         status=error.status,
         headers=headers,
+        viewer=None,
         message=error_message(error.code, services.settings, retry_after_s=retry_after_s),
         request_id=getattr(request.state, "request_id", None),
     )

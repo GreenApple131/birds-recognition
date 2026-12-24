@@ -35,9 +35,13 @@
   <progress id="upload-progress" max="100" value="0" hidden aria-label="Надсилання файлу"></progress>
   <div id="upload-message" role="alert"></div>
   <noscript><p class="error">Для завантаження потрібен JavaScript.</p></noscript>
+  {% if viewer %}
+  <p class="hint">Запис з'явиться у <a href="/history">ваших записах</a>. Його бачите лише ви.</p>
+  {% else %}
   <p class="hint">Запис зберігається {{ settings.anon_retention_days }}
     {{ settings.anon_retention_days | plural("день", "дні", "днів") }}, потім видаляється.
     Його побачить лише той, хто має посилання.</p>
+  {% endif %}
 </form>
 
 <section>

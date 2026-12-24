@@ -3,16 +3,20 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from birdsound_api.access import visible_analysis
+from birdsound_api.access import is_owner, visible_analysis
 from birdsound_api.analyses import result_of
+from birdsound_api.auth import MIN_PASSWORD_LENGTH, ViewerDep
+from birdsound_api.history import history_page
 from birdsound_api.messages import analysis_message
 from birdsound_api.rate_limit import limit_requests
 from birdsound_api.rendering import is_htmx
 from birdsound_api.routers.species import active_species, species_detail
 from birdsound_api.schemas import AnalysisOut
-from birdsound_api.services import DbDep, ServicesDep
+from birdsound_api.services import DbDep, KnownSessionDep, ServicesDep
+
+HISTORY_ROWS = 20
 
 router = APIRouter(
     include_in_schema=False,
@@ -22,21 +26,28 @@ router = APIRouter(
 
 
 @router.get("/")
-def upload_page(services: ServicesDep, db: DbDep) -> HTMLResponse:
+def upload_page(services: ServicesDep, db: DbDep, viewer: ViewerDep) -> HTMLResponse:
     return services.pages.render(
-        "upload.html", settings=services.settings, all_species=active_species(db)
+        "upload.html", viewer=viewer, settings=services.settings, all_species=active_species(db)
     )
 
 
 @router.get("/analyses/{analysis_id}")
 def analysis_page(
-    request: Request, analysis_id: uuid.UUID, services: ServicesDep, db: DbDep
+    request: Request,
+    analysis_id: uuid.UUID,
+    services: ServicesDep,
+    db: DbDep,
+    viewer: ViewerDep,
+    anon_session: KnownSessionDep,
 ) -> HTMLResponse:
     """The page, or for htmx only its changing part: progress first, the result in the end."""
-    analysis = visible_analysis(db, analysis_id)
+    analysis = visible_analysis(db, analysis_id, viewer)
     view = AnalysisOut.of(analysis, result_of(db, analysis))
     return services.pages.render(
         "fragments/analysis.html" if is_htmx(request) else "analysis.html",
+        viewer=viewer,
+        may_delete=is_owner(analysis.recording, viewer, anon_session),
         analysis=view,
         recording=analysis.recording,
         failure=analysis_message(view.error.code) if view.error else None,
@@ -45,11 +56,37 @@ def analysis_page(
 
 
 @router.get("/species")
-def species_list_page(services: ServicesDep, db: DbDep) -> HTMLResponse:
-    return services.pages.render("species_list.html", all_species=active_species(db))
+def species_list_page(services: ServicesDep, db: DbDep, viewer: ViewerDep) -> HTMLResponse:
+    return services.pages.render("species_list.html", viewer=viewer, all_species=active_species(db))
 
 
 @router.get("/species/{code}")
-def species_page(code: str, services: ServicesDep, db: DbDep) -> HTMLResponse:
+def species_page(code: str, services: ServicesDep, db: DbDep, viewer: ViewerDep) -> HTMLResponse:
     species = species_detail(db, services.media, code)
-    return services.pages.render("species.html", species=species)
+    return services.pages.render("species.html", viewer=viewer, species=species)
+
+
+@router.get("/login")
+def login_page(services: ServicesDep, viewer: ViewerDep) -> Response:
+    if viewer is not None:
+        return RedirectResponse("/history", status_code=303)
+    return services.pages.render("login.html", viewer=None, min_password_length=MIN_PASSWORD_LENGTH)
+
+
+@router.get("/history")
+def history(
+    request: Request,
+    services: ServicesDep,
+    db: DbDep,
+    viewer: ViewerDep,
+    cursor: str | None = None,
+) -> Response:
+    """The page, or for htmx only the next rows of the table."""
+    if viewer is None:
+        return RedirectResponse("/login", status_code=303)
+    return services.pages.render(
+        "fragments/history_rows.html" if is_htmx(request) else "history.html",
+        viewer=viewer,
+        history=history_page(db, viewer, limit=HISTORY_ROWS, cursor=cursor),
+        names={species.code: species.name_uk for species in active_species(db)},
+    )

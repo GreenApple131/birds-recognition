@@ -1,0 +1,24 @@
+{% set waiting = {"uploaded": "у черзі", "queued": "у черзі", "processing": "слухаємо", "failed": "не вдалося"} %}
+{% for item in history["items"] %}
+<tr>
+  <th scope="row"><a href="/analyses/{{ item.id }}">{{ item.original_filename }}</a>
+    <span class="hint">{{ item.duration_s | clock }}</span></th>
+  <td>
+    {% if item.status.value != "done" %}<span class="hint">{{ waiting[item.status.value] }}</span>
+    {% elif item.top_species %}{% for code in item.top_species %}{{ names.get(code, code) }}{{ ", " if not loop.last }}{% endfor %}
+    {% else %}<span class="hint">птахів не виявлено</span>{% endif %}
+  </td>
+  <td><time datetime="{{ item.created_at.isoformat() }}">{{ item.created_at.strftime("%d.%m.%Y") }}</time></td>
+  <td>
+    <button type="button" class="link danger" hx-delete="/api/v1/recordings/{{ item.recording_id }}"
+            hx-confirm="Видалити «{{ item.original_filename }}» назавжди?" hx-target="closest tr" hx-swap="delete"
+            aria-label="Видалити {{ item.original_filename }}">Видалити</button>
+  </td>
+</tr>
+{% endfor %}
+{% if history.next_cursor %}
+<tr><td colspan="4">
+  <button type="button" class="secondary" hx-get="/history?cursor={{ history.next_cursor | urlencode }}"
+          hx-target="closest tr" hx-swap="outerHTML">Показати ще</button>
+</td></tr>
+{% endif %}

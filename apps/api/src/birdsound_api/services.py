@@ -82,15 +82,23 @@ def _db(services: ServicesDep) -> Iterator[Session]:
 DbDep = Annotated[Session, Depends(_db)]
 
 
-def _anon_session(request: Request, response: Response, services: ServicesDep) -> uuid.UUID:
-    """Random id of this browser (ADR-0009): links its recordings to an account later on.
-
-    It grants nothing by itself: access to a recording is by knowing the recording's UUID.
-    """
+def known_session(request: Request) -> uuid.UUID | None:
+    """Without starting a session for a visitor who only looks around."""
     try:
         return uuid.UUID(request.cookies.get(SESSION_COOKIE, ""))
     except ValueError:
-        session_id = uuid.uuid4()
+        return None
+
+
+def _anon_session(request: Request, response: Response, services: ServicesDep) -> uuid.UUID:
+    """Random id of this browser (ADR-0009): links its recordings to an account later on.
+
+    Whoever has it can delete those recordings or add them to an account, hence httponly.
+    """
+    known = known_session(request)
+    if known is not None:
+        return known
+    session_id = uuid.uuid4()
     response.set_cookie(
         SESSION_COOKIE,
         str(session_id),
@@ -102,4 +110,5 @@ def _anon_session(request: Request, response: Response, services: ServicesDep) -
     return session_id
 
 
+KnownSessionDep = Annotated[uuid.UUID | None, Depends(known_session)]
 AnonSessionDep = Annotated[uuid.UUID, Depends(_anon_session)]
