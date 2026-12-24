@@ -334,19 +334,22 @@ def evaluate_run(run_dir: Path, *, test: bool, device: str, workers: int) -> lis
     )
     splits = ["val", "test"] if test else ["val"]
     results = evaluate(checkpoint, cache, splits, device=device, workers=workers)
+    write_metrics(run_dir, results, checkpoint.labels)
+    return results
+
+
+def write_metrics(run_dir: Path, results: list[SplitResult], codes: list[str]) -> None:
+    """``metrics.json`` and the predictions, for the table of experiments and error analysis."""
     metrics: dict[str, Any] = {
         r.split: r.summary() | {f"recall_{k}": v for k, (_, v) in recall_by_sound(r).items()}
         for r in results
     }
-    metrics["thresholds"] = dict(
-        zip(checkpoint.labels, results[0].thresholds.tolist(), strict=True)
-    )
-    metrics["per_species"] = {r.split: _per_species(r, checkpoint.labels) for r in results}
+    metrics["thresholds"] = dict(zip(codes, results[0].thresholds.tolist(), strict=True))
+    metrics["per_species"] = {r.split: _per_species(r, codes) for r in results}
     for result in results:
         _save_predictions(run_dir / f"predictions_{result.split}.npz", result)
     text = json.dumps(metrics, indent=2) + "\n"
     (run_dir / "metrics.json").write_text(text, encoding="utf-8")
-    return results
 
 
 def _per_species(result: SplitResult, codes: list[str]) -> dict[str, dict[str, float]]:

@@ -287,7 +287,7 @@
 
 ### Етап C — референс «стеля» (embeddings)
 
-**Perch 2.0** (Google DeepMind, Apache 2.0): вхід 5 с @ 32 кГц (збігається з нашою конфігурацією), embedding 1536 вимірів, ~15 000 видів. Беремо embeddings для наших вікон → `LogisticRegression` (one-vs-rest, scikit-learn). Запуск на Kaggle (TensorFlow ≥ 2.20; є CPU-варіант `perch_v2_cpu`) — `TODO: verify` на момент фази 4.
+**Perch 2.0** (Google DeepMind, Apache 2.0): вхід 5 с @ 32 кГц (збігається з нашою конфігурацією), embedding 1536 вимірів, ~15 000 видів. Беремо embeddings для наших вікон → `LogisticRegression` (one-vs-rest, scikit-learn). Запуск локальний, без TensorFlow і Kaggle: ONNX-версія моделі ([justinchuby/Perch-onnx](https://huggingface.co/justinchuby/Perch-onnx), зафіксовано ревізію і `sha256`) працює в тому самому `onnxruntime`, що й наш worker. Код — `birdsound_ml.evaluation.perch`; кожне вікно масштабуємо до піка 0.25, як у коді авторів Perch; відповідь про запис складає той самий `audio_core.postprocess`, що й для нашої моделі.
 
 **BirdNET** (embedding 1024, вхід 3 с @ 48 кГц, моделі CC BY-NC-SA 4.0) — опційно, як другий референс, тільки офлайн.
 
@@ -304,7 +304,7 @@
 | Loss | `BCEWithLogitsLoss` з маскою вторинних видів | + `pos_weight` |
 | Точність | fp32 на CPU; AMP (fp16) на GPU | — |
 | Відтворюваність | `seed=42` для `random`/`numpy`/`torch`; `torch.use_deterministic_algorithms(True)`; на GPU — `CUBLAS_WORKSPACE_CONFIG=:4096:8`; фіксований порядок маніфесту | — |
-| Залізо | GPU Mac через MPS (CNN з нуля: ≈ 1 хв на епоху проти ≈ 5 хв на CPU), Kaggle GPU (timm, Perch); детермінізм і паритет — на CPU | Colab — запасний |
+| Залізо | GPU Mac через MPS (CNN з нуля: ≈ 1 хв на епоху проти ≈ 5 хв на CPU), Kaggle GPU — запасний варіант; детермінізм і паритет — на CPU | — |
 | Кеш фіч | лог-мел `float16` `.npy` на вікно, ≈ 125 КБ; ~12 тис. вікон ≈ 1.5 ГБ | — |
 
 Конфіг кожного запуску — YAML у `ml/training/configs/`; логування в MLflow: конфіг, `config_hash` препроцесингу, git SHA, хеш маніфесту, метрики по епохах, чекпоінт, графіки ([ADR-0007](adr/0007-experiment-tracking-mlflow.md)). На Kaggle MLflow пише у файловий `mlruns/`, який потім імпортується в локальний сервер ([open-questions Q-08](open-questions.md)).

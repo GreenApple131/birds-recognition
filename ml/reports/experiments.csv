@@ -1,3 +1,5 @@
 name,run,changes,recording_macro_f1,recording_macro_map,recording_top1,recording_top3,recording_false_alarms,window_macro_map,window_ece,bird_or_noise_auc_model,bird_or_noise_auc_loudness,best_epoch,minutes,git_sha,recall_song,recall_call
-baseline,baseline-20261224-010906,,0.7954,0.8189,0.8341,0.9238,0.036,0.7963,0.1178,0.9422,0.7049,27,44.4,10f15d7,0.9005,0.6124
-pool_avgmax,pool_avgmax-20261224-115822,model.pooling=avgmax,0.8591,0.8972,0.8834,0.9596,0.0072,0.8671,0.0979,0.9648,0.7049,27,46.0,ed31686,0.9162,0.7081
+baseline,baseline-20261224-010906,,0.7954,0.8189,0.8341,0.9238,0.036,0.7963,0.1178,0.9422,0.7049,27.0,44.4,10f15d7,0.9005,0.6124
+pool_avgmax,pool_avgmax-20261224-115822,model.pooling=avgmax,0.8591,0.8972,0.8834,0.9596,0.0072,0.8671,0.0979,0.9648,0.7049,27.0,46.0,ed31686,0.9162,0.7081
+aug_all,aug_all-20261224-124613,"augment.time_shift_s=1.0, augment.time_masks=2, augment.freq_masks=2, augment.noise_probability=0.5, augment.mixup_alpha=0.4",0.6541,0.66,0.6816,0.8632,0.054,0.6515,0.0909,0.8822,0.7049,30.0,50.1,d77bf24,0.801,0.4785
+perch_reference,perch-2.0,"Perch 2.0 embeddings + logistic regression, alpha=10000",0.9664,0.988,0.9664,0.9955,0.0,0.9715,0.0417,0.9983,0.7049,,,,0.9791,0.9522

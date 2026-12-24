@@ -266,7 +266,7 @@ flowchart LR
 ### P4-T5 Референс Perch 2.0
 - **Мета:** «стеля» для порівняння.
 - **Вхід / залежності:** P3-T4
-- **Кроки:** embeddings Perch 2.0 для вікон train/val/test на Kaggle; `LogisticRegression`; ті самі метрики; опційно BirdNET.
+- **Кроки:** embeddings Perch 2.0 для вікон train/val (test — лише для підсумку) локально через ONNX, `birdsound_ml.evaluation.perch`; порівняння двох моделей — `birdsound_ml.evaluation.compare`; `LogisticRegression`; ті самі метрики; опційно BirdNET.
 - **Definition of Done:** рядок «референс» у таблиці; per-class порівняння з найкращою власною моделлю; висновок «де модель, а де дані».
 - **Навчальний чекпоінт:** Чому лінійна модель поверх хороших embeddings може обіграти CNN, навчену з нуля?
 - **Складність:** M
