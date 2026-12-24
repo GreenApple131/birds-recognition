@@ -113,13 +113,21 @@ def _claim(runtime: Runtime, analysis_id: uuid.UUID, task_id: str) -> Analysis |
     ``uploaded`` too: the worker can be faster than the api, which marks the row ``queued``
     after publishing. ``processing`` with the same task id is this very message delivered
     again, because the process that had it is dead.
+
+    Never for a recording that is deleted or expired: its files would appear after the purge.
     """
     free = Analysis.status.in_([AnalysisStatus.UPLOADED, AnalysisStatus.QUEUED])
     again = and_(Analysis.status == AnalysisStatus.PROCESSING, Analysis.celery_task_id == task_id)
+    exists = Analysis.recording_id.in_(
+        select(Recording.id).where(
+            Recording.deleted_at.is_(None),
+            or_(Recording.expires_at.is_(None), Recording.expires_at > _now()),
+        )
+    )
     with runtime.sessions.begin() as db:
         analysis = db.scalars(
             update(Analysis)
-            .where(Analysis.id == analysis_id, or_(free, again))
+            .where(Analysis.id == analysis_id, or_(free, again), exists)
             .values(
                 status=AnalysisStatus.PROCESSING,
                 attempts=Analysis.attempts + 1,

@@ -26,7 +26,7 @@ from birdsound_api.services import Services
 from birdsound_common.storage import ObjectStorage, StorageError
 from birdsound_db.analyses import event, event_channel
 from birdsound_db.models import Analysis, AnalysisStatus, Detection, ModelVersion, Recording
-from birdsound_worker import startup
+from birdsound_worker import purge, startup
 from birdsound_worker.analysis import MAX_ATTEMPTS, Outcome, run_analysis
 from birdsound_worker.model_store import ModelMismatchError
 from birdsound_worker.purge import purge_expired
@@ -38,6 +38,10 @@ pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("dummy_model")]
 
 AudioFactory = Callable[..., Path]
 UPLOADS = "/api/v1/recordings"
+
+
+def _later() -> datetime:
+    return datetime.now(UTC) + timedelta(hours=1)
 
 
 @pytest.fixture(scope="module")
@@ -470,7 +474,9 @@ def test_expired_recording_is_gone_and_then_purged(
         assert client.get(path, follow_redirects=False).status_code == 404
     assert client.post(f"{recording}/analyses").status_code == 404
 
-    assert purge_expired(worker) == 1
+    # an analysis that started just before may still be writing its files
+    assert purge_expired(worker) == 0
+    assert purge_expired(worker, now=_later()) == 1
     with services.sessions() as db:
         assert db.get(Recording, recording_id) is None
         assert db.get(Analysis, analysis_id) is None
@@ -493,8 +499,56 @@ def test_purge_keeps_the_row_while_the_storage_is_down(
         db.get_one(Recording, recording_id).deleted_at = datetime.now(UTC)
     with monkeypatch.context() as outage:
         outage.setattr(ObjectStorage, "delete_prefix", broken)
-        assert purge_expired(worker) == 0
-    assert purge_expired(worker) == 1
+        assert purge_expired(worker, now=_later()) == 0
+    assert purge_expired(worker, now=_later()) == 1
+
+
+def test_recording_that_is_gone_is_not_analysed(
+    client: TestClient, services: Services, worker: Runtime, analysis_id: uuid.UUID
+) -> None:
+    recording_id = uuid.UUID(str(_state(client, analysis_id)["recording_id"]))
+    with services.sessions.begin() as db:
+        db.get_one(Recording, recording_id).deleted_at = datetime.now(UTC)
+    # otherwise its files could appear after the purge, with no row that knows about them
+    assert run_analysis(worker, analysis_id, "task") is Outcome.SKIPPED
+
+
+def _expired_recording() -> Recording:
+    return Recording(
+        original_filename="old.mp3",
+        storage_key="recordings/old/original.mp3",
+        content_type="audio/mpeg",
+        codec="mp3",
+        size_bytes=1,
+        duration_s=1.0,
+        sample_rate=32000,
+        channels=1,
+        sha256="0" * 64,
+        expires_at=datetime.now(UTC) - timedelta(days=1),
+    )
+
+
+def test_purge_gets_past_recordings_that_fail(
+    services: Services, worker: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(purge, "BATCH", 2)
+    with services.sessions.begin() as db:
+        rows = [_expired_recording() for _ in range(5)]
+        db.add_all(rows)
+        db.flush()
+        ids = sorted(row.id for row in rows)
+    broken = {f"recordings/{recording_id}/" for recording_id in ids[:2]}
+    delete_prefix = ObjectStorage.delete_prefix
+
+    def sometimes(storage: ObjectStorage, prefix: str) -> int:
+        if prefix in broken:
+            raise StorageError("access denied")
+        return delete_prefix(storage, prefix)
+
+    with monkeypatch.context() as outage:
+        outage.setattr(ObjectStorage, "delete_prefix", sometimes)
+        assert purge_expired(worker) == 3
+    assert purge_expired(worker) == 2
 
 
 # --- the model -----------------------------------------------------------------------------
