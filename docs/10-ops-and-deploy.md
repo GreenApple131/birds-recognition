@@ -158,6 +158,7 @@ docker compose -f infra/compose/compose.yml logs --no-log-prefix api worker | gr
 | `birdsound_http_requests_total` | counter | `route`, `method`, `status` | api |
 | `birdsound_http_request_duration_seconds` | histogram | `route` | api |
 | `birdsound_uploads_rejected_total` | counter | `code` | api |
+| `birdsound_dependency_up` | gauge | `dependency` | api (перевіряє в момент збору, як `/ready`) |
 | `birdsound_analysis_total` | counter | `status` (`done`/`failed`), `error_code` | worker |
 | `birdsound_analysis_duration_seconds` | histogram | `stage` (`decode`, `features`, `inference`, `postprocess`, `persist`, `total`) | worker |
 | `birdsound_analysis_queue_wait_seconds` | histogram | — | worker |
@@ -189,21 +190,133 @@ Bucket-и гістограми тривалості: `0.05, 0.1, 0.25, 0.5, 1, 2
 
 ### Алерти
 
-| Алерт | Умова | Severity | Runbook |
-|---|---|---|---|
-| `QueueBacklog` | `birdsound_queue_length > 20` протягом 10 хв | warning | перевірити worker-и, масштабувати `--scale worker` |
-| `AnalysisFailureRate` | частка `failed` > 10 % за 15 хв | critical | логи worker-а за `error_code`; S3/БД доступні? |
-| `NotReady` | `/ready` ≠ 200 протягом 5 хв | critical | яка залежність впала (тіло відповіді `/ready`) |
-| `SlowAnalysis` | p95 `total` > 30 с протягом 15 хв | warning | стадія з найбільшим часом; CPU steal на t3 (кредити!) |
-| `DiskFull` | вільно < 20 % на EBS | warning | очистити Docker-образи, перевірити логи |
-| `BackupMissing` | немає бекапу за останні 26 год | warning | лог cron-контейнера |
-| `ConfidenceDrift` (stretch) | PSI розподілу `max_confidence` > 0.2 за тиждень | info | [08-detailed-plan P9-T4](08-detailed-plan.md#p9-t4-моніторинг-дрейфу-впевненостей) |
+Правила — `infra/grafana/provisioning/alerting/rules.yml`, канал — `contacts.yml` поруч. Перевіряє їх Grafana, щохвилини.
 
-Канал доставки — email або Telegram (Grafana contact point). Примітка: інстанси `t3` працюють на CPU-кредитах — тривале навантаження вичерпує кредити (або включає платний unlimited-режим); стежити за `CPUCreditBalance` у CloudWatch.
+| Алерт | Умова | Severity |
+|---|---|---|
+| `ApiDown` | Prometheus не може прочитати `/metrics` api протягом 2 хв | critical |
+| `WorkerDown` | те саме для worker-а | critical |
+| `NotReady` | `birdsound_dependency_up` = 0 протягом 5 хв | critical |
+| `ApiErrors` | понад 5 % відповідей 5xx протягом 5 хв (без службових маршрутів) | critical |
+| `AnalysisFailureRate` | понад 10 % аналізів невдалі за 15 хв, якщо їх було більше 5; пошкоджені файли не рахуються | critical |
+| `QueueBacklog` | у черзі понад 20 задач протягом 10 хв | warning |
+| `SlowAnalysis` | p95 аналізу > 30 с протягом 15 хв | warning |
+| `DiskFull`, `BackupMissing` | вільно < 20 % на EBS; немає бекапу 26 год | warning; разом з AWS (P8-T4, P8-T6) |
+| `ConfidenceDrift` (stretch) | PSI розподілу `max_confidence` > 0.2 за тиждень | info; [P9-T4](08-detailed-plan.md#p9-t4-моніторинг-дрейфу-впевненостей) |
 
-## Runbook (скелет)
+**Telegram.** Без налаштування алерти видно лише в Grafana (Alerting → Alert rules). Щоб отримувати повідомлення:
 
-Заповнюється у P8-T7. Для кожного алерту: симптом → перші 3 команди діагностики → типові причини → дії → як перевірити, що виправлено.
+1. Написати [@BotFather](https://t.me/BotFather) команду `/newbot`; він дасть токен → `TELEGRAM_BOT_TOKEN` у `.env`.
+2. Написати щось своєму боту, відкрити `https://api.telegram.org/bot<токен>/getUpdates` і взяти `chat.id` → `TELEGRAM_CHAT_ID`.
+3. `make up-obs`, далі Grafana → Alerting → Contact points → telegram → Test.
+
+Примітка: інстанси `t3` працюють на CPU-кредитах — тривале навантаження вичерпує кредити (або включає платний unlimited-режим); стежити за `CPUCreditBalance` у CloudWatch.
+
+## Runbook
+
+Команди — з кореня репозиторію. `dc` тут означає `docker compose --env-file .env -f infra/compose/compose.yml`. Після дій перевір, що алерт у Grafana став `Normal`.
+
+#### ApiDown
+
+**Симптом:** сайт не відкривається.
+
+```bash
+make ps
+make logs S=api
+curl -i localhost:8000/health
+```
+
+- **Контейнер перезапускається, у логах `ConfigError`** → бракує змінної, її ім'я є в повідомленні. Виправити `.env`, `make up`.
+- **`migrate` завершився помилкою** → api його чекає. `dc logs migrate`.
+- **Контейнер працює, але не відповідає** → `dc restart api`.
+- **Усе гаразд, а алерт є** → Prometheus не бачить api: http://localhost:9090/targets.
+
+#### WorkerDown
+
+**Симптом:** записи приймаються, але аналіз не починається. Нічого не загубиться: задачі чекають у Redis, завислі аналізи раз на хвилину підбирає beat.
+
+```bash
+make ps
+make logs S=worker
+dc exec redis redis-cli llen celery
+```
+
+- **`refusing to start`** → файл моделі не збігається з базою. Повернути попередню версію: `register <пакет> --default`.
+- **Контейнер убито, код 137** → бракує пам'яті (`mem_limit: 3g`). Зменшити `--concurrency`.
+- **Перевірка:** черга коротшає, у логах є `analysis done`.
+
+#### NotReady
+
+**Симптом:** сайт відкривається, але завантаження дає 503. У тексті алерту назва залежності.
+
+```bash
+curl -s localhost:8000/ready
+make ps
+make logs S=api
+```
+
+- **`postgres`, `redis`, `storage`** → `dc restart <сервіс>`, а якщо не допомогло — його логи. Часта причина — повний диск (`df -h`).
+- **`model`** → у базі немає моделі за замовчуванням. `uv run python -m birdsound_ml.export.register ml/models/<версія> --default`.
+- **Перевірка:** `/ready` повертає 200.
+
+#### ApiErrors
+
+**Симптом:** частина відвідувачів бачить сторінку помилки.
+
+```bash
+dc logs --no-log-prefix --since 15m api | grep '"level": "error"' | tail -5
+curl -s localhost:8000/ready
+git log --oneline -5
+```
+
+- **`dependency failed`** → дивись [NotReady](#notready).
+- **`exception` із traceback** → помилка в коді. Якщо почалося після оновлення, повернути попередній `IMAGE_TAG` і `make up`.
+- **Решту рядків того самого запиту** знайдеш за `request_id`.
+
+#### AnalysisFailureRate
+
+**Симптом:** люди бачать «не вдалося проаналізувати».
+
+```bash
+dc logs --no-log-prefix --since 30m worker | grep '"analysis failed"' | tail -20
+curl -s localhost:8000/ready
+make logs S=worker
+```
+
+- **`error_code` = `timeout`** → дивись [SlowAnalysis](#slowanalysis).
+- **`model_config_mismatch`** → модель і код різних версій: повернути попередню модель.
+- **`internal_error`** → traceback є в рядку з тим самим `analysis_id`.
+- **Після виправлення** невдалі аналізи можна запустити знову: `POST /api/v1/recordings/{id}/analyses`.
+
+#### QueueBacklog
+
+**Симптом:** результату доводиться довго чекати.
+
+```bash
+dc exec redis redis-cli llen celery
+make ps
+docker stats --no-stream
+```
+
+- **Worker зайнятий, усе йде** → забагато записів. `dc up -d --scale worker=2 --no-recreate worker`, якщо є вільні ядра.
+- **Worker простоює** → він втратив з'єднання з Redis: `dc restart worker`.
+- **Багато записів з однієї адреси** → зменшити `RATE_LIMIT_UPLOADS`.
+
+#### SlowAnalysis
+
+**Симптом:** аналіз триває понад 30 с, норма — кілька секунд.
+
+Спершу подивись на панель «Стадії, p95» дашборда: яка з них виросла?
+
+```bash
+docker stats --no-stream
+uptime
+dc logs --no-log-prefix --since 30m worker | grep '"analysis done"' | tail -20
+```
+
+- **`decode`, `features`, `inference` разом** → бракує процесора. На AWS перевір `CPUCreditBalance`.
+- **`persist`** → повільне сховище або база.
+- **Лише `audio_s` великі** → це довгі записи, а не проблема. Якщо так постійно, підняти поріг.
 
 ## Джерела
 

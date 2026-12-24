@@ -1,0 +1,192 @@
+# Alerts as code (docs/10-ops-and-deploy.md): every rule has a section in the runbook there.
+# "A" is the number, "C" compares it with the limit; `for` is how long it must stay beyond.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: birdsound
+    folder: BirdSound
+    interval: 1m
+    rules:
+      - uid: apidown
+        title: ApiDown
+        condition: C
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "Api не відповідає"
+          runbook_url: https://github.com/GreenApple131/birds-recognition/blob/main/docs/10-ops-and-deploy.md#apidown
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                min(up{job="api"})
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{evaluator: {type: lt, params: [1]}}]
+      - uid: workerdown
+        title: WorkerDown
+        condition: C
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "Worker не відповідає: записи приймаються, але не аналізуються"
+          runbook_url: https://github.com/GreenApple131/birds-recognition/blob/main/docs/10-ops-and-deploy.md#workerdown
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                min(up{job="worker"})
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{evaluator: {type: lt, params: [1]}}]
+      - uid: notready
+        title: NotReady
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "Недоступно: {{ $labels.dependency }}"
+          runbook_url: https://github.com/GreenApple131/birds-recognition/blob/main/docs/10-ops-and-deploy.md#notready
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                min by (dependency) (birdsound_dependency_up)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{evaluator: {type: lt, params: [1]}}]
+      - uid: apierrors
+        title: ApiErrors
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "Понад 5 % запитів закінчуються помилкою сервера"
+          runbook_url: https://github.com/GreenApple131/birds-recognition/blob/main/docs/10-ops-and-deploy.md#apierrors
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum(rate(birdsound_http_requests_total{status=~"5..", route!~"/metrics|/health|/ready"}[5m])) / sum(rate(birdsound_http_requests_total{route!~"/metrics|/health|/ready"}[5m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{evaluator: {type: gt, params: [0.05]}}]
+      - uid: analysisfailurerate
+        title: AnalysisFailureRate
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "Понад 10 % аналізів невдалі за останні 15 хвилин"
+          runbook_url: https://github.com/GreenApple131/birds-recognition/blob/main/docs/10-ops-and-deploy.md#analysisfailurerate
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                (sum(increase(birdsound_analysis_total{status="failed", error_code!="decode_error"}[15m])) / sum(increase(birdsound_analysis_total[15m]))) and (sum(increase(birdsound_analysis_total[15m])) > 5)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{evaluator: {type: gt, params: [0.1]}}]
+      - uid: queuebacklog
+        title: QueueBacklog
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Понад 20 записів чекають у черзі вже 10 хвилин"
+          runbook_url: https://github.com/GreenApple131/birds-recognition/blob/main/docs/10-ops-and-deploy.md#queuebacklog
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum(birdsound_queue_length)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{evaluator: {type: gt, params: [20]}}]
+      - uid: slowanalysis
+        title: SlowAnalysis
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Аналіз триває понад 30 с (p95)"
+          runbook_url: https://github.com/GreenApple131/birds-recognition/blob/main/docs/10-ops-and-deploy.md#slowanalysis
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                histogram_quantile(0.95, sum by (le) (rate(birdsound_analysis_duration_seconds_bucket{stage="total"}[15m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{evaluator: {type: gt, params: [30]}}]

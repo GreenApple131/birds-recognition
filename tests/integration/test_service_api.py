@@ -31,6 +31,10 @@ def test_not_ready_names_the_missing_part(
     assert answer.status_code == 503
     assert [name for name, fine in answer.json()["checks"].items() if not fine] == ["storage"]
     assert client.get("/health").status_code == 200
+    # for the alert: Prometheus reads this and not the answer above
+    metrics = client.get("/metrics").text
+    assert 'birdsound_dependency_up{dependency="storage"} 0.0' in metrics
+    assert 'birdsound_dependency_up{dependency="postgres"} 1.0' in metrics
 
 
 def test_not_ready_without_a_model(
