@@ -6,7 +6,8 @@
   <p class="lead">Завантажте запис або ввімкніть мікрофон. Покажемо, які птахи звучать і в які моменти.</p>
 </section>
 
-<form id="upload" class="card" hx-post="/api/v1/recordings" hx-encoding="multipart/form-data"
+<form id="upload" class="card" method="post" action="/api/v1/recordings" hx-post="/api/v1/recordings"
+      enctype="multipart/form-data" hx-encoding="multipart/form-data"
       hx-target="#upload-message" hx-disabled-elt="#send, #record"
       data-max-bytes="{{ settings.max_upload_bytes }}"
       data-min-seconds="{{ settings.min_duration_s }}">

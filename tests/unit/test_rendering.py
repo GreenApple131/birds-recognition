@@ -1,5 +1,6 @@
 """P7: helpers of the templates."""
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,8 @@ from birdsound_api.messages import error_message
 from birdsound_api.rendering import clock, plural, ticks
 from birdsound_api.settings import ApiSettings
 from birdsound_common.settings import load_settings
+
+TEMPLATES = Path(__file__).parents[2] / "apps/web/templates"
 
 
 def test_clock() -> None:
@@ -55,3 +58,19 @@ def test_outline_finds_the_loud_moment() -> None:
     points = outline(signal, points=100)
     assert (len(points), points.index(100), sum(points)) == (100, 50, 100)
     assert outline(np.zeros(10, dtype=np.float32)) == [0] * 10
+
+
+def test_a_form_without_htmx_does_not_put_its_fields_in_the_address() -> None:
+    """A plain form is a GET: if the script failed to load, the password would be in the URL,
+    and from there in the history of the browser and in access logs."""
+    forms = [
+        form
+        for template in sorted(TEMPLATES.rglob("*.html"))
+        for form in re.findall(r"<form\b[^>]*>", template.read_text(encoding="utf-8"))
+    ]
+    assert len(forms) >= 4
+    for form in forms:
+        target = re.search(r'hx-post="([^"]+)"', form)
+        assert target, form
+        assert 'method="post"' in form, form
+        assert f' action="{target[1]}"' in form, form

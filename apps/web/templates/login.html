@@ -6,14 +6,14 @@
 <p class="lead">З акаунтом записи зберігаються без строку, і їх бачите лише ви. Те, що ви вже
   завантажили в цьому браузері, перейде в акаунт.</p>
 <div class="two">
-  <form class="card" hx-post="/api/v1/auth/login" hx-target="#login-message" hx-disabled-elt="find button">
+  <form class="card" method="post" action="/api/v1/auth/login" hx-post="/api/v1/auth/login" hx-target="#login-message" hx-disabled-elt="find button">
     <h2>У мене є акаунт</h2>
     <label>Пошта <input type="email" name="email" autocomplete="username" required></label>
     <label>Пароль <input type="password" name="password" autocomplete="current-password" required></label>
     <div id="login-message" role="alert"></div>
     <button type="submit">Увійти</button>
   </form>
-  <form class="card" hx-post="/api/v1/auth/register" hx-target="#register-message" hx-disabled-elt="find button">
+  <form class="card" method="post" action="/api/v1/auth/register" hx-post="/api/v1/auth/register" hx-target="#register-message" hx-disabled-elt="find button">
     <h2>Новий акаунт</h2>
     <label>Пошта <input type="email" name="email" autocomplete="username" required></label>
     <label>Пароль <input type="password" name="password" autocomplete="new-password" required
