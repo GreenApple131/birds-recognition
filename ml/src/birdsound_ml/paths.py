@@ -15,3 +15,4 @@ INTERIM_DIR = DATA_DIR / "interim"  # derived, reproducible from raw (gitignored
 MANIFESTS_DIR = DATA_DIR / "manifests"  # dataset versions (committed)
 CACHE_DIR = DATA_DIR / "cache"  # computed features (gitignored)
 RUNS_DIR = ML_ROOT / "runs"  # one directory per training run (gitignored, copied to MLflow)
+MODELS_DIR = ML_ROOT / "models"  # exported model packages (not in git)
