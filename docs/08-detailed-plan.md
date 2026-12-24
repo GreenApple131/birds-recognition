@@ -333,7 +333,7 @@ flowchart LR
 - **Мета:** модель як версіонований артефакт.
 - **Вхід / залежності:** P5-T2, P5-T4, P6-T1
 - **Кроки:** генерація `model_card.md` з шаблону і реальних метрик; `register.py`: завантаження в `birdsound-models`, MLflow Registry, рядок `model_versions`, опційно `is_default`.
-- **Definition of Done:** `make register MODEL=effb0-0.2.0` ідемпотентна; model card містить усі розділи шаблону.
+- **Definition of Done:** `make model RUN=… VERSION=effb0-0.2.0` ідемпотентна; model card містить усі розділи шаблону.
 - **Навчальний чекпоінт:** Що має бути в model card, щоб інший інженер міг відтворити модель?
 - **Складність:** M
 

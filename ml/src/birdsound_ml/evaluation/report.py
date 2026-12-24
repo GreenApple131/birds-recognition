@@ -13,6 +13,7 @@ import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -194,8 +195,8 @@ def recall_by_sound(result: SplitResult) -> dict[str, tuple[int, float]]:
     kinds = [str(manifest.get(x.source_id, "")).lower() for x in r.recordings]
     found = ((r.probabilities >= result.thresholds) & (r.targets == 1)).any(axis=1)
     groups = {
-        "лише пісня": np.array(["song" in k and "call" not in k for k in kinds]),
-        "лише крик": np.array(["call" in k and "song" not in k for k in kinds]),
+        "song": np.array(["song" in k and "call" not in k for k in kinds]),
+        "call": np.array(["call" in k and "song" not in k for k in kinds]),
     }
     return {name: (int(rows.sum()), float(found[rows].mean())) for name, rows in groups.items()}
 
@@ -333,13 +334,50 @@ def evaluate_run(run_dir: Path, *, test: bool, device: str, workers: int) -> lis
     )
     splits = ["val", "test"] if test else ["val"]
     results = evaluate(checkpoint, cache, splits, device=device, workers=workers)
-    metrics = {result.split: result.summary() for result in results}
+    metrics: dict[str, Any] = {
+        r.split: r.summary() | {f"recall_{k}": v for k, (_, v) in recall_by_sound(r).items()}
+        for r in results
+    }
     metrics["thresholds"] = dict(
         zip(checkpoint.labels, results[0].thresholds.tolist(), strict=True)
     )
+    metrics["per_species"] = {r.split: _per_species(r, checkpoint.labels) for r in results}
+    for result in results:
+        _save_predictions(run_dir / f"predictions_{result.split}.npz", result)
     text = json.dumps(metrics, indent=2) + "\n"
     (run_dir / "metrics.json").write_text(text, encoding="utf-8")
     return results
+
+
+def _per_species(result: SplitResult, codes: list[str]) -> dict[str, dict[str, float]]:
+    scores = result.scores
+    return {
+        code: {
+            "precision": float(scores.precision[i]),
+            "recall": float(scores.recall[i]),
+            "f1": float(scores.f1[i]),
+            "support": int(scores.support[i]),
+        }
+        for i, code in enumerate(codes)
+    }
+
+
+def _save_predictions(path: Path, result: SplitResult) -> None:
+    """For error analysis and calibration without running the model again."""
+    r = result.recordings
+    np.savez_compressed(
+        path,
+        source_ids=np.array([recording.source_id for recording in r.recordings]),
+        probabilities=r.probabilities,
+        targets=r.targets,
+        masks=r.masks,
+        window_source_ids=r.windows["source_id"].to_numpy(dtype=str),
+        window_starts_s=r.windows["start_s"].to_numpy(),
+        window_probabilities=r.window_probabilities,
+        cached_probabilities=result.windows.probabilities,
+        cached_targets=result.windows.targets,
+        cached_masks=result.windows.masks,
+    )
 
 
 if __name__ == "__main__":

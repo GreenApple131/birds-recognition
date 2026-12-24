@@ -17,6 +17,9 @@ import torch
 
 from audio_core.model_package import CONFIG_FILE, MODEL_FILE, ModelConfig
 from audio_core.postprocess import PostprocessConfig
+from birdsound_ml.data.manifest import load_recordings
+from birdsound_ml.data.species import load_species
+from birdsound_ml.export.model_card import write_model_card
 from birdsound_ml.paths import MODELS_DIR
 from birdsound_ml.training.checkpoint import Checkpoint, load_checkpoint
 
@@ -63,9 +66,23 @@ def export_package(
     if program is None:
         raise RuntimeError("the exporter returned nothing")
     program.save(path, external_data=False)
-    onnx.checker.check_model(onnx.load(path), full_check=True)
+    model = _without_notes(onnx.load(path))
+    onnx.checker.check_model(model, full_check=True)
+    onnx.save(model, path)
     (directory / CONFIG_FILE).write_text(config.model_dump_json(indent=2) + "\n", encoding="utf-8")
     return config
+
+
+def _without_notes(model: onnx.ModelProto) -> onnx.ModelProto:
+    """The exporter notes for every node which line of which file it comes from. That puts the
+    paths of this computer into a published file, and a moved line changes the checksum."""
+    for item in (*model.graph.node, *model.graph.value_info, *model.graph.initializer):
+        item.ClearField("metadata_props")
+        item.ClearField("doc_string")
+    for part in (model.graph, model):
+        part.ClearField("metadata_props")
+        part.ClearField("doc_string")
+    return model
 
 
 def _audio_core_version() -> str:
@@ -82,6 +99,7 @@ def package_run(run_dir: Path, directory: Path, *, version: str) -> ModelConfig:
         thresholds=metrics["thresholds"],
     )
     shutil.copy(run_dir / "metrics.json", directory / "metrics.json")
+    write_model_card(directory, config, run_dir, load_recordings(), load_species())
     return config
 
 

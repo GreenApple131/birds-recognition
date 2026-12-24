@@ -1,6 +1,7 @@
 """Copy a finished run directory to MLflow (ADR-0007).
 
     uv run python -m birdsound_ml.training.tracking ml/runs/<id> [...]
+    uv run python -m birdsound_ml.training.tracking ml/runs/<id> --package ml/models/<version>
 
 Training itself only writes files, so it needs no server: a run made offline (Kaggle, a plane,
 Docker switched off) is copied later by the same code. Copying again only refreshes the
@@ -24,6 +25,7 @@ from birdsound_ml.settings import TrackingSettings
 logger = logging.getLogger(__name__)
 
 EXPERIMENT = "birdsound"
+REGISTERED_MODEL = "birdsound"
 
 
 def is_available(tracking_uri: str) -> bool:
@@ -68,6 +70,28 @@ def log_run(run_dir: Path, tracking_uri: str) -> str:
     return run_id
 
 
+def register_package(package: Path, run_id: str, tracking_uri: str) -> str:
+    """Add a model package to the MLflow Registry, linked to its run. Returns its number there.
+
+    The service does not read the Registry: it takes models from the database and S3
+    (``birdsound_ml.export.register``). Here one can see which run a released model came from.
+    """
+    client = mlflow.MlflowClient(tracking_uri)
+    if not client.search_registered_models(f"name = '{REGISTERED_MODEL}'"):
+        client.create_registered_model(REGISTERED_MODEL)
+    for known in client.search_model_versions(f"name = '{REGISTERED_MODEL}'"):
+        if known.tags.get("version") == package.name:
+            return str(known.version)
+    client.log_artifacts(run_id, str(package), package.name)
+    created = client.create_model_version(
+        REGISTERED_MODEL,
+        source=f"{client.get_run(run_id).info.artifact_uri}/{package.name}",
+        run_id=run_id,
+        tags={"version": package.name},
+    )
+    return str(created.version)
+
+
 def _log_evaluation(client: mlflow.MlflowClient, run_id: str, run_dir: Path) -> None:
     path = run_dir / "metrics.json"
     if not path.exists():
@@ -99,11 +123,18 @@ def _flatten(values: dict[str, Any], prefix: str = "") -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Copy run directories to MLflow")
     parser.add_argument("run_dirs", nargs="+", type=Path)
+    parser.add_argument("--package", type=Path, help="model made from the (single) run")
     args = parser.parse_args(argv)
+    if args.package and len(args.run_dirs) != 1:
+        parser.error("--package needs exactly one run")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     uri = str(load_settings(TrackingSettings).mlflow_tracking_uri)
     for run_dir in args.run_dirs:
-        logger.info("%s -> run %s", run_dir.name, log_run(run_dir, uri))
+        run_id = log_run(run_dir, uri)
+        logger.info("%s -> run %s", run_dir.name, run_id)
+        if args.package:
+            number = register_package(args.package, run_id, uri)
+            logger.info("%s -> registry version %s", args.package.name, number)
     return 0
 
 

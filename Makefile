@@ -1,7 +1,7 @@
 # Developer entry points. `make` (no target) lists them.
 .DEFAULT_GOAL := help
 .PHONY: help install hooks lint format test test-integration test-e2e pre-commit \
-	nb report build up up-ml up-obs down ps logs
+	nb report model build up up-ml up-obs down ps logs
 
 UV := uv run
 # --env-file: .env sits in the repo root, while compose would look for it next to compose.yml.
@@ -13,6 +13,7 @@ UP := up --detach --build --wait --wait-timeout 120
 S ?=
 NB ?=
 RUN ?=
+VERSION ?=
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -55,6 +56,11 @@ report: ## Evaluate a training run: make report RUN=ml/runs/baseline-... [ARGS=-
 
 pre-commit: ## Run all pre-commit hooks on all tracked files
 	$(UV) pre-commit run --all-files
+
+model: ## Package a run and register it: make model RUN=ml/runs/<id> VERSION=cnn-0.1.0 [ARGS=--default]
+	@test -n "$(RUN)" -a -n "$(VERSION)" || { echo "usage: make model RUN=ml/runs/<id> VERSION=cnn-0.1.0" >&2; exit 1; }
+	$(UV) python -m birdsound_ml.export.to_onnx $(RUN) $(VERSION)
+	$(UV) python -m birdsound_ml.export.register ml/models/$(VERSION) $(ARGS)
 
 build: .env ## Build the api/worker images
 	$(COMPOSE) build

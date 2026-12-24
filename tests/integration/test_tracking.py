@@ -21,6 +21,7 @@ def uri(monkeypatch: pytest.MonkeyPatch) -> str:
     if not tracking.is_available(uri):
         pytest.skip("MLflow is not running: make up-ml")
     monkeypatch.setattr(tracking, "EXPERIMENT", "integration-test")
+    monkeypatch.setattr(tracking, "REGISTERED_MODEL", "integration-test")
     return uri
 
 
@@ -50,6 +51,19 @@ def test_a_run_is_copied_once_with_everything(uri: str, tmp_path: Path) -> None:
     (run_dir / "metrics.json").write_text(json.dumps({"val": {"recording_macro_f1": 0.7}}))
     assert tracking.log_run(run_dir, uri) == run_id
     assert client.get_run(run_id).data.metrics["val.recording_macro_f1"] == 0.7
+
+    # A package made from the run: one version in the registry, however often it is copied
+    package = tmp_path / "tiny-0.1.0"
+    package.mkdir()
+    (package / "model_card.md").write_text("# tiny")
+    number = tracking.register_package(package, run_id, uri)
+    assert tracking.register_package(package, run_id, uri) == number
+    version = client.get_model_version(tracking.REGISTERED_MODEL, number)
+    assert version.run_id == run_id
+    assert [f.path for f in client.list_artifacts(run_id, "tiny-0.1.0")] == [
+        "tiny-0.1.0/model_card.md"
+    ]
+    client.delete_registered_model(tracking.REGISTERED_MODEL)
     client.delete_run(run_id)
 
 

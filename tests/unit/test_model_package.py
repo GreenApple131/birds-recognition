@@ -60,6 +60,12 @@ def test_package_is_two_files(package: Path) -> None:
     assert sorted(p.name for p in package.iterdir()) == ["config.json", "model.onnx"]
 
 
+def test_no_traces_of_the_computer_in_the_file(package: Path) -> None:
+    content = (package / "model.onnx").read_bytes()
+    assert str(Path.home()).encode() not in content
+    assert b".py" not in content
+
+
 def test_config_describes_the_model(package: Path) -> None:
     config = load_model_config(package / "config.json")
     assert (config.version, config.architecture) == ("cnn-0.0.1", "birdcnn")
