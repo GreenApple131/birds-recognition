@@ -70,7 +70,7 @@
 | **P3-T4, T5** Оцінка, baseline | ✅ | `make report RUN=ml/runs/<id> [ARGS=--test]`; test macro-F1 **0.757**, `ml/reports/baseline.md`; порівнюємо варіанти лише на val |
 | **P4** Експерименти | 🔄 | Код готовий: `python -m birdsound_ml.training.sweep ml/configs/train/*.yaml` → `ml/reports/experiments.csv` (навчене пропускає); ~45 хв на запуск; **не під час роботи контейнерів** (пам'ять) |
 | **P5-T0…T5** Пакет моделі | ✅ | `make model RUN=ml/runs/<id> VERSION=cnn-0.1.1 ARGS=--default` = `export.to_onnx` (→ `ml/models/`, з model card) + `export.register`; копія в MLflow Registry — `training.tracking ml/runs/<id> --package ml/models/<version>`; версія незмінна: інші ваги = нова версія; `export.verify <run>` (паритет, швидкість, int8); `export.dummy`; `export.register <пакет> --default` (S3 + `model_versions`) |
-| **P6-T1…T8** Бекенд | ✅ | api: `routers/`, `services.py` (`Services`), `errors.py` (problem+json); `access.py` (що видно відвідувачу); worker: `analysis.py`, `reaper.py`, `purge.py`, `model_store.py`; спільні зміни стану — `birdsound_db.analyses`; тести — `make test-integration` (окрема тимчасова база), `make test-e2e` |
+| **P6-T1…T9** Бекенд | ✅ | api: `routers/`, `services.py` (`Services`), `errors.py` (problem+json); `access.py` (що видно відвідувачу); worker: `analysis.py`, `reaper.py`, `purge.py`, `model_store.py`; спільні зміни стану — `birdsound_db.analyses`; тести — `make test-integration` (окрема тимчасова база), `make test-e2e` |
 
 **Git-процес:** коміт задачі — у `main` локально; push — лише з дозволу автора. Зміни, які треба перевірити в CI (як P0-T5), — гілка + PR; PR відкриває і мерджить автор (`gh` немає, стан CI — через публічний API).
 
