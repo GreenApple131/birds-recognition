@@ -15,7 +15,7 @@ class ModelConfig(BaseModel):
     # birdcnn is ours, from scratch. The others come from timm, pretrained on ImageNet photos
     architecture: Literal["birdcnn", "efficientnet_b0", "resnet18"] = "birdcnn"
     channels: tuple[int, ...] = (32, 64, 128, 256)  # birdcnn only
-    # birdcnn only. avgmax adds the strongest moment of the window to its average
+    # avgmax adds the strongest moment of the window to its average
     pooling: Literal["avg", "avgmax"] = "avg"
     dropout: float = Field(default=0.3, ge=0, lt=1)
     frozen_backbone: bool = False  # train only the last layer of a pretrained model
@@ -34,6 +34,9 @@ class AugmentConfig(BaseModel):
     noise_probability: float = Field(default=0.0, ge=0, le=1)
     noise_snr_db: tuple[float, float] = (0.0, 20.0)
     mixup_alpha: float = Field(default=0.0, ge=0)
+    # A second window sounds at the same time, loud enough to be heard
+    overlap_probability: float = Field(default=0.0, ge=0, le=1)
+    overlap_snr_db: tuple[float, float] = (-6.0, 6.0)
 
 
 class TrainConfig(BaseModel):

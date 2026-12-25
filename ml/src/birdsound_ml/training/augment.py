@@ -1,8 +1,8 @@
 """Augmentations of a training batch, computed on the device of the model (P4-T1, P4-T2).
 
 Input is the log-mel in dB as it lies in the cache, because loudness still means something
-there: background is added as energy, before the peak is subtracted. The order is
-time shift -> background -> normalisation -> mixup -> masks.
+there: other sounds are added as energy, before the peak is subtracted. The order is
+time shift -> second bird -> background -> normalisation -> mixup -> masks.
 
 There is no gain augmentation: with ``subtract_peak`` a louder copy of a window is the same
 model input, so it could not change anything.
@@ -44,6 +44,16 @@ class Augmenter:
             features = shift_time(
                 features, torch.randint(-limit, limit + 1, (n,), generator=self._random)
             )
+        if c.overlap_probability > 0:
+            chosen = (self._uniform(n) < c.overlap_probability).to(features.device)
+            partners = torch.randperm(n, generator=self._random).to(features.device)
+            low, high = c.overlap_snr_db
+            snr = low + (high - low) * self._uniform(n)
+            mixed = mix_background(features, features[partners], snr.to(features))
+            both, known = _labels_of_both(target, mask, partners)
+            features = torch.where(chosen.view(-1, 1, 1, 1), mixed, features)
+            target = torch.where(chosen[:, None], both, target)
+            mask = torch.where(chosen[:, None], known, mask)
         if c.noise_probability > 0 and self._noise is not None:
             chosen = self._uniform(n) < c.noise_probability
             picks = torch.randint(len(self._noise), (n,), generator=self._random)
@@ -112,14 +122,21 @@ def mixup(
     shares: torch.Tensor,
     partners: torch.Tensor,
 ) -> Batch:
-    """Blend every window with a partner. Both species sound, so both labels stay 1."""
+    """Blend every window with a partner. Both labels stay 1, however small the share of one:
+    that is what made it harmful here (P4-T2). ``overlap`` keeps both birds audible instead."""
     partners = partners.to(features.device)
     share = _per_window(shares, features)
     mixed = share * features + (1 - share) * features[partners]
+    return mixed, *_labels_of_both(target, mask, partners)
+
+
+def _labels_of_both(
+    target: torch.Tensor, mask: torch.Tensor, partners: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor]:
     both = torch.maximum(target, target[partners])
     # Known if known in both windows, or if the species certainly sounds in one of them
     known = torch.maximum(torch.minimum(mask, mask[partners]), both)
-    return mixed, both, known
+    return both, known
 
 
 def _per_window(values: torch.Tensor, like: torch.Tensor) -> torch.Tensor:

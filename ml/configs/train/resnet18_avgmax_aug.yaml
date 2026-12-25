@@ -1,0 +1,11 @@
+# Both changes together: pooling with the maximum, and augmentations without mixup.
+name: resnet18_avgmax_aug
+model:
+  architecture: resnet18
+  pooling: avgmax
+backbone_lr: 3.0e-4
+augment:
+  time_shift_s: 1.0
+  time_masks: 2
+  freq_masks: 2
+  noise_probability: 0.5

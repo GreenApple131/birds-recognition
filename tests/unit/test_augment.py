@@ -105,6 +105,31 @@ def test_mixup_keeps_both_species_and_unknown_stays_unknown() -> None:
     assert m.tolist() == [[1.0, 1.0, 0.0], [1.0, 1.0, 0.0]]
 
 
+def test_overlap_lets_both_birds_be_heard() -> None:
+    """Two tones in different bands, equally loud: both stay, and both labels are 1."""
+    features = torch.full((2, 1, MEL, FRAMES), -120.0)  # so quiet that only tones have energy
+    features[0, 0, 10] = -20.0
+    features[1, 0, 90] = -50.0  # recorded 30 dB quieter: the mix must make up for it
+    target = torch.tensor([[1.0, 0.0], [0.0, 1.0]])
+    augment = augmenter(overlap_probability=1.0, overlap_snr_db=(0.0, 0.0))
+    # A partner is random and may be the window itself, so take a batch where it is not
+    for _ in range(20):
+        out, t, _ = augment(features, target, torch.ones(2, 2))
+        if t.sum() == 4:
+            break
+    assert t.tolist() == [[1.0, 1.0], [1.0, 1.0]]
+    for window in out[:, 0]:
+        assert window[10].mean() == pytest.approx(window[90].mean().item(), abs=0.01)
+        assert window[10].mean() > window[50].mean() + 1
+
+
+def test_without_overlap_labels_do_not_change() -> None:
+    features, target, mask = batch()
+    _, t, m = augmenter(overlap_probability=0.0)(features, target, mask)
+    assert torch.equal(t, target)
+    assert torch.equal(m, mask)
+
+
 def test_same_seed_same_augmentations() -> None:
     parameters: dict[str, Any] = {
         "time_masks": 2,

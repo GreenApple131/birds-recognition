@@ -84,6 +84,19 @@ def test_pretrained_architectures_take_spectrograms(architecture: str) -> None:
     assert 0 < sum(p.numel() for p in head_parameters(model)) < 20_000
 
 
+@pytest.mark.parametrize("architecture", ["resnet18", "efficientnet_b0"])
+def test_pooling_of_pretrained_architectures_can_be_chosen(architecture: str) -> None:
+    """``avgmax`` must not be ignored without a word when the network is not ours."""
+    torch.manual_seed(0)
+    windows = torch.randn(2, 1, 128, 501)
+    config = ModelConfig.model_validate({"architecture": architecture})
+    average = build_model(config, 15, pretrained=False).eval()
+    both = build_model(config.model_copy(update={"pooling": "avgmax"}), 15, pretrained=False).eval()
+    both.load_state_dict(average.state_dict())  # same weights, so only the pooling differs
+    with torch.no_grad():
+        assert not torch.allclose(average(windows), both(windows))
+
+
 def test_frozen_backbone_changes_only_its_head() -> None:
     config = ModelConfig(architecture="resnet18", frozen_backbone=True)
     torch.manual_seed(0)

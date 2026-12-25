@@ -69,6 +69,7 @@ def build_model(config: ModelConfig, outputs: int, *, pretrained: bool = True) -
         in_chans=1,
         num_classes=outputs,
         drop_rate=config.dropout,
+        global_pool=config.pooling,  # timm halves the sum of avg and max; the head makes up for it
     )
     return FrozenBackbone(model) if config.frozen_backbone else model
 

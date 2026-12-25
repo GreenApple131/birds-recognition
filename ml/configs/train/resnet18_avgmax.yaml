@@ -1,0 +1,6 @@
+# Does the pooling that helped BirdCNN most help a pretrained network too?
+name: resnet18_avgmax
+model:
+  architecture: resnet18
+  pooling: avgmax
+backbone_lr: 3.0e-4

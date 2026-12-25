@@ -1,0 +1,12 @@
+# Models hear both of two birds in only 5-7 % of mixes, because training never showed two at
+# once. Unlike mixup, energies are added at close levels, so both labels are true.
+name: resnet18_aug_overlap
+model:
+  architecture: resnet18
+backbone_lr: 3.0e-4
+augment:
+  time_shift_s: 1.0
+  time_masks: 2
+  freq_masks: 2
+  noise_probability: 0.5
+  overlap_probability: 0.3

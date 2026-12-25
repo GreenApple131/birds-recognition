@@ -1,0 +1,11 @@
+# ResNet18 knows the training windows by heart (train loss 0.001), so it has room for
+# augmentations that BirdCNN could not use. Mixup stays out: it alone cost BirdCNN 0.10 of F1.
+name: resnet18_aug
+model:
+  architecture: resnet18
+backbone_lr: 3.0e-4
+augment:
+  time_shift_s: 1.0
+  time_masks: 2
+  freq_masks: 2
+  noise_probability: 0.5
