@@ -1,0 +1,13 @@
+# Everything that helped: the best on one bird (avgmax + augmentations, 0.922) and the only
+# change that taught a model to hear two at once (overlap, 38 % of mixes instead of 7 %).
+name: resnet18_avgmax_aug_overlap
+model:
+  architecture: resnet18
+  pooling: avgmax
+backbone_lr: 3.0e-4
+augment:
+  time_shift_s: 1.0
+  time_masks: 2
+  freq_masks: 2
+  noise_probability: 0.5
+  overlap_probability: 0.3

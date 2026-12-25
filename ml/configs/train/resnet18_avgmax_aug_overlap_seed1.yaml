@@ -1,0 +1,13 @@
+# The same with another seed: how much of the difference between the best models is chance?
+name: resnet18_avgmax_aug_overlap_seed1
+seed: 1
+model:
+  architecture: resnet18
+  pooling: avgmax
+backbone_lr: 3.0e-4
+augment:
+  time_shift_s: 1.0
+  time_masks: 2
+  freq_masks: 2
+  noise_probability: 0.5
+  overlap_probability: 0.3
