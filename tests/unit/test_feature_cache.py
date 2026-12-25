@@ -16,6 +16,7 @@ from birdsound_ml.data import feature_cache, window_selection
 from birdsound_ml.data.feature_cache import (
     CacheMismatchError,
     build_cache,
+    ensure_cache,
     index_hash,
     open_cache,
 )
@@ -210,3 +211,18 @@ def test_undecodable_recording_is_skipped_and_reported(
 def test_many_undecodable_recordings_stop_the_build(manifests, tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="1 of 4"):
         build(broken(manifests, tmp_path), tmp_path / "c")
+
+
+def test_missing_cache_is_built_once(manifests, tmp_path: Path, monkeypatch) -> None:
+    birds, noise = manifests
+    built = ensure_cache(birds, noise, SPECIES, CONFIG, "S1", root=tmp_path, workers=1)
+    monkeypatch.setattr(feature_cache, "build_cache", None)  # a second build would fail
+    again = ensure_cache(birds, noise, SPECIES, CONFIG, "S1", root=tmp_path, workers=1)
+    assert index_hash(again.index) == index_hash(built.index)
+
+
+def test_stale_cache_is_never_replaced_silently(manifests, index, tmp_path: Path) -> None:
+    birds, noise = manifests
+    moved = birds.assign(split=["test", "val", "train"])
+    with pytest.raises(CacheMismatchError):
+        ensure_cache(moved, noise, SPECIES, CONFIG, "S1", root=tmp_path / "cache", workers=1)

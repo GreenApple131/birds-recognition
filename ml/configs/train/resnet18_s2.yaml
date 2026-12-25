@@ -1,0 +1,15 @@
+# Compared with resnet18_avgmax_aug_overlap. Windows that rise above the
+# background of their own recording instead of the loudest ones.
+name: resnet18_s2
+strategy: S2
+samples_per_epoch: 10059  # as many steps as the others
+model:
+  architecture: resnet18
+  pooling: avgmax
+backbone_lr: 3.0e-4
+augment:
+  time_shift_s: 1.0
+  time_masks: 2
+  freq_masks: 2
+  noise_probability: 0.5
+  overlap_probability: 0.3

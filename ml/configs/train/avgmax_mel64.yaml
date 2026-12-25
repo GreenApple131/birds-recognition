@@ -1,0 +1,6 @@
+# Compared with pool_avgmax. Half the mel bands: half the computation, coarser pitch.
+name: avgmax_mel64
+model:
+  pooling: avgmax
+preprocessing:
+  n_mels: 64

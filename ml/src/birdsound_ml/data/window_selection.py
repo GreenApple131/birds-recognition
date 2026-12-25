@@ -6,6 +6,7 @@ windows of silence labelled "chaffinch" teaches it that background noise is a ch
 Strategies (docs/04-ml-design.md#слабкі-мітки-weak-labels):
     S0  the first windows
     S1  the loudest windows in the bird band
+    S1K8  the same, but 8 windows of a recording instead of 4
     S2  the windows that rise most above the recording's own noise floor
     S3  all windows
 
@@ -21,11 +22,12 @@ import torchaudio
 
 from audio_core.config import PreprocessingConfig
 
-STRATEGIES = ("S0", "S1", "S2", "S3")
+STRATEGIES = ("S0", "S1", "S1K8", "S2", "S3")
 
 SEARCH_S = 120.0  # S0-S2 look at the first two minutes
 FIRST_K = 3  # S0
 TOP_K = 4  # S1, S2
+MORE_K = 8  # S1K8: a new number needs a new name, the name identifies the cache
 BIRD_BAND_HZ = (1_000.0, 10_000.0)
 FLOOR_PERCENTILE = 20  # S2: level of a mel band when nobody sings
 MARGIN_DB = 6.0  # S2: smaller excursions are fluctuations of the noise
@@ -66,13 +68,13 @@ def select_windows(
     if strategy == "S0":
         return early[:FIRST_K]
     band = logmel[early, 0][:, _bird_band(config)]
-    if strategy == "S1":
+    if strategy in ("S1", "S1K8"):
         score = band.mean(axis=(1, 2))
     elif strategy == "S2":
         score = _excess_over_floor(band)
     else:
         raise ValueError(f"unknown strategy {strategy!r}, expected one of {STRATEGIES}")
-    best = np.argsort(-score, kind="stable")[:TOP_K]
+    best = np.argsort(-score, kind="stable")[: MORE_K if strategy == "S1K8" else TOP_K]
     return early[np.sort(best)]
 
 

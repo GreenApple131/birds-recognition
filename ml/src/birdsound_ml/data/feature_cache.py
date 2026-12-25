@@ -167,6 +167,23 @@ def open_cache(
     return FeatureCache(directory, index, fit_normalisation(index, config))
 
 
+def ensure_cache(
+    birds: pd.DataFrame,
+    noise: pd.DataFrame,
+    species: Sequence[Species],
+    config: PreprocessingConfig,
+    strategy: str,
+    *,
+    root: Path = CACHE_DIR,
+    workers: int = 4,
+) -> FeatureCache:
+    """Open the cache, or build it if there is none. A stale one stays an error."""
+    try:
+        return open_cache(birds, noise, species, config, strategy, root=root)
+    except FileNotFoundError:
+        return build_cache(birds, noise, species, config, strategy, root=root, workers=workers)
+
+
 def _fingerprint(jobs: Sequence[Recording], config: PreprocessingConfig, strategy: str) -> str:
     """SHA-256 of all inputs of a build: files, labels, splits, features and selection."""
     inputs = {

@@ -52,11 +52,18 @@ def test_s2_ignores_a_steady_noise_that_attracts_s1() -> None:
     assert any(start <= 54 and start + 5 >= 56 for start in best)
 
 
+def test_s1k8_takes_twice_as_many_windows_and_all_of_s1() -> None:
+    signal = recording(60, (20, 50, 4000, 0.1))
+    more = selected(signal, "S1K8")
+    assert len(more) == 8
+    assert set(selected(signal, "S1")) < set(more)
+
+
 def test_s3_takes_everything() -> None:
     assert len(selected(recording(30), "S3")) == 11
 
 
-@pytest.mark.parametrize("strategy", ["S0", "S1", "S2"])
+@pytest.mark.parametrize("strategy", ["S0", "S1", "S2", "S1K8"])
 def test_only_the_first_two_minutes_are_searched(strategy: str) -> None:
     signal = recording(150, (130, 145, 4000, 0.5))
     assert max(selected(signal, strategy)) + CONFIG.window_s <= 120

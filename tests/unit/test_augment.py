@@ -123,6 +123,15 @@ def test_overlap_lets_both_birds_be_heard() -> None:
         assert window[10].mean() > window[50].mean() + 1
 
 
+@pytest.mark.parametrize("name", ["noise_probability", "overlap_probability"])
+def test_sounds_cannot_be_added_to_pcen(name: str) -> None:
+    """PCEN values are not decibels: 10 ** (x / 10) of them is no energy."""
+    pcen = PreprocessingConfig(frontend="pcen").with_normalisation(mean=0.0, std=1.0)
+    config = AugmentConfig.model_validate({name: 0.5})
+    with pytest.raises(ValueError, match="logmel"):
+        Augmenter(config, pcen, seed=0, noise=torch.zeros(4, 1, MEL, FRAMES))
+
+
 def test_without_overlap_labels_do_not_change() -> None:
     features, target, mask = batch()
     _, t, m = augmenter(overlap_probability=0.0)(features, target, mask)

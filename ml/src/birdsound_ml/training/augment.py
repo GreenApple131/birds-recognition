@@ -30,6 +30,10 @@ class Augmenter:
     ) -> None:
         if config.noise_probability > 0 and noise is None:
             raise ValueError("mixing with background needs the noise windows of the train split")
+        if max(config.noise_probability, config.overlap_probability) > 0 and (
+            preprocessing.frontend != "logmel"
+        ):
+            raise ValueError("sounds are added as energy, which only the logmel frontend keeps")
         self._config = config
         self._preprocessing = preprocessing
         self._noise = noise

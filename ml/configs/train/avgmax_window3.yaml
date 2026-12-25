@@ -1,0 +1,7 @@
+# Compared with pool_avgmax. ADR-0006: a window of 3 s, as in BirdNET, instead of 5 s.
+name: avgmax_window3
+model:
+  pooling: avgmax
+preprocessing:
+  window_s: 3.0
+  hop_s: 1.5

@@ -1,0 +1,7 @@
+# Compared with pool_avgmax. PCEN instead of decibels. Without added noise on purpose:
+# PCEN values are not decibels, so sounds cannot be added to them as energy.
+name: avgmax_pcen
+model:
+  pooling: avgmax
+preprocessing:
+  frontend: pcen

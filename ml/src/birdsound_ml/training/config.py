@@ -47,7 +47,7 @@ class TrainConfig(BaseModel):
     name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")  # also the name of the run directory
     seed: int = 42
     # Data: which feature cache, and changes to ml/configs/preprocessing.yaml
-    strategy: Literal["S0", "S1", "S2", "S3"] = "S1"
+    strategy: Literal["S0", "S1", "S1K8", "S2", "S3"] = "S1"
     preprocessing: dict[str, Any] = Field(default_factory=dict)
     noise_share: float = Field(default=0.2, ge=0, lt=1)
     samples_per_epoch: int | None = Field(default=None, gt=0)  # None: as many as train windows

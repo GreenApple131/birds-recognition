@@ -4,7 +4,8 @@
 
 Each experiment is trained, evaluated on the validation split (never on test) and added to
 ``ml/reports/experiments.csv``. A config that is already in the table is skipped, so an
-interrupted sweep continues where it stopped.
+interrupted sweep continues where it stopped. A feature cache that a config needs and that does
+not exist yet is built first.
 """
 
 import argparse
@@ -18,7 +19,7 @@ from pathlib import Path
 import pandas as pd
 
 from birdsound_ml.paths import REPORTS_DIR, RUNS_DIR
-from birdsound_ml.training.config import TrainConfig, load_train_config
+from birdsound_ml.training.config import TrainConfig, load_train_config, override_preprocessing
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,9 @@ def _run(config_path: Path) -> None:
     config = load_train_config(config_path)
     before = set(RUNS_DIR.glob(f"{config.name}-*"))
     python = [sys.executable, "-m"]
+    subprocess.run(
+        [*python, "birdsound_ml.training.sweep", "--cache", str(config_path)], check=True
+    )
     train = [*python, "birdsound_ml.training.train", str(config_path), "--no-mlflow"]
     subprocess.run(train, check=True)
     (run_dir,) = set(RUNS_DIR.glob(f"{config.name}-*")) - before
@@ -84,8 +88,23 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Train and compare a list of configs")
     parser.add_argument("configs", nargs="*", type=Path)
     parser.add_argument("--evaluate", type=Path, help="only evaluate this finished run")
+    parser.add_argument("--cache", type=Path, help="only make sure this config has its cache")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    if args.cache:
+        from birdsound_ml.config import load_preprocessing
+        from birdsound_ml.data.feature_cache import ensure_cache
+        from birdsound_ml.data.manifest import load_noise, load_recordings
+        from birdsound_ml.data.species import load_species
+
+        config = load_train_config(args.cache)
+        preprocessing = override_preprocessing(load_preprocessing(), config.preprocessing)
+        cache = ensure_cache(
+            load_recordings(), load_noise(), load_species(), preprocessing, config.strategy
+        )
+        logger.info("cache %s: %d windows", cache.directory.name, len(cache.index))
+        return 0
 
     if args.evaluate:
         from birdsound_ml.evaluation.report import evaluate_run
