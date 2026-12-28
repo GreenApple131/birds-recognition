@@ -1,0 +1,5 @@
+# With avgmax_mel64_seed1: is the gain of 64 bands larger than luck?
+name: pool_avgmax_seed1
+seed: 1
+model:
+  pooling: avgmax

@@ -1,0 +1,16 @@
+# How much of the result of resnet18_mel64 is luck.
+name: resnet18_mel64_seed1
+seed: 1
+model:
+  architecture: resnet18
+  pooling: avgmax
+backbone_lr: 3.0e-4
+preprocessing:
+  n_mels: 64
+augment:
+  time_shift_s: 1.0
+  time_masks: 2
+  freq_masks: 2
+  freq_width: 8
+  noise_probability: 0.5
+  overlap_probability: 0.3

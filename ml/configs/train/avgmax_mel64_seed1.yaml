@@ -1,0 +1,7 @@
+# With avgmax_mel64: is the gain larger than luck?
+name: avgmax_mel64_seed1
+seed: 1
+model:
+  pooling: avgmax
+preprocessing:
+  n_mels: 64
