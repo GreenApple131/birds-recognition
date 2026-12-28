@@ -104,6 +104,10 @@ input[type="email"], input[type="password"] {
 .chosen audio { display: block; width: 100%; margin-bottom: 1rem; }
 .species-links { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .species-list { list-style: none; padding: 0; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.species-list img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; margin-bottom: .6rem; }
+.portrait { margin: 0 0 1rem; }
+.portrait img { display: block; max-width: min(100%, 36rem); height: auto; border-radius: 12px; }
+.portrait figcaption p { margin: .4rem 0 0; }
 .species-list i { display: block; color: var(--ink-soft); }
 
 .example { margin-bottom: 1.25rem; }
@@ -148,11 +152,15 @@ input[type="email"], input[type="password"] {
 }
 .stage:active { cursor: grabbing; }
 .stage:focus-visible { outline-offset: -4px; }
-.stage canvas, .stage img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage canvas, .stage .flat { position: absolute; inset: 0; width: 100%; height: 100%; }
 .landscape:not(.ready) .view { display: none; }
-.stage canvas, .landscape.ready .stage img { visibility: hidden; }
+.stage canvas, .landscape.ready .stage .flat { visibility: hidden; }
 .landscape.ready .stage canvas { visibility: visible; }
 .stage img { pointer-events: none; }
+.singer { position: absolute; right: .75rem; top: .75rem; width: clamp(6rem, 21%, 15rem); margin: 0; pointer-events: none; }
+.singer img { display: block; width: 100%; height: auto; border-radius: 6px; }
+/* stays with the picture in full screen and in a recording of the screen */
+.singer figcaption { color: #c9c4d8; font-size: .65rem; line-height: 1.3; margin-top: .25rem; text-shadow: 0 0 3px #000; }
 .labels { position: absolute; inset: 0; pointer-events: none; }
 .labels span {
   position: absolute; left: 0; top: 0; color: #c9c4d8; font-size: .75rem; white-space: nowrap;

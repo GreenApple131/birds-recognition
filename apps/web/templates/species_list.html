@@ -5,10 +5,17 @@
 <ul class="species-list">
 {% for s in all_species %}
   <li class="card">
+    {% if s.code in photos %}
+    {# the page behind the link names the photographer #}
+    <a href="/species/{{ s.code }}" tabindex="-1" aria-hidden="true">
+      <img src="{{ static('species/' + s.code + '.jpg') }}" alt="" loading="lazy">
+    </a>
+    {% endif %}
     <a href="/species/{{ s.code }}">{{ s.name_uk }}</a>
     <i lang="la">{{ s.latin_name }}</i>
     {% if s.example_audio_key %}<a class="hint" href="/species/{{ s.code }}/3d">спів у 3D</a>{% endif %}
   </li>
 {% endfor %}
 </ul>
+<p class="hint">Фото з Wikimedia Commons, автори й ліцензії — на сторінках видів.</p>
 {% endblock %}

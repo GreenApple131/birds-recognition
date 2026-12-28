@@ -167,7 +167,7 @@
   async function setUp(scene) {
     const stage = scene.querySelector(".stage");
     const canvas = scene.querySelector("canvas");
-    const picture = scene.querySelector("img");
+    const picture = scene.querySelector(".flat");
     const labels = scene.querySelector(".labels");
     const audio = scene.querySelector("audio");
     const button = scene.querySelector(".play");

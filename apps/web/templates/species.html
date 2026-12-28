@@ -3,6 +3,14 @@
 {% block main %}
 <h1>{{ species.name_uk }}</h1>
 <p class="names"><i lang="la">{{ species.latin_name }}</i> · <span lang="en">{{ species.name_en }}</span></p>
+{% set photo = photos.get(species.code) %}
+{% if photo %}
+<figure class="portrait">
+  <img src="{{ static('species/' + species.code + '.jpg') }}" alt="{{ species.name_uk }}"
+       width="{{ photo.width }}" height="{{ photo.height }}">
+  <figcaption>{% include "fragments/photo_credit.html" %}</figcaption>
+</figure>
+{% endif %}
 {% if species.description_uk %}
 <p class="lead">{{ species.description_uk }}</p>
 {% if species.description_source %}<p class="hint">Джерело: {{ species.description_source }}</p>{% endif %}

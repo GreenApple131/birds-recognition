@@ -1,0 +1,122 @@
+{
+  "parus_major": {
+    "author": "Frank Vassen",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Great_tit_(Parus_major),_Parc_du_Rouge-Cloitre,_For%C3%AAt_de_Soignes,_Brussels_(26194636951).jpg",
+    "license_name": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "width": 800,
+    "height": 489
+  },
+  "turdus_merula": {
+    "author": "Malene Thyssen",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Solsort.jpg",
+    "license_name": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "width": 800,
+    "height": 617
+  },
+  "erithacus_rubecula": {
+    "author": "Francis C. Franklin",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Erithacus_rubecula_with_cocked_head.jpg",
+    "license_name": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "width": 800,
+    "height": 640
+  },
+  "fringilla_coelebs": {
+    "author": "Charles J. Sharp",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Chaffinch_(Fringilla_coelebs)_male.jpg",
+    "license_name": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "width": 800,
+    "height": 533
+  },
+  "sturnus_vulgaris": {
+    "author": "Charles J. Sharp",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Common_starling_(Sturnus_vulgaris)_breeding_male_Marken.jpg",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "width": 800,
+    "height": 533
+  },
+  "passer_domesticus": {
+    "author": "Rhododendrites",
+    "source_url": "https://commons.wikimedia.org/wiki/File:House_sparrow_male_in_Prospect_Park_(53532).jpg",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "width": 800,
+    "height": 622
+  },
+  "cuculus_canorus": {
+    "author": "Andy Morffew",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Cuckoo_(51169010335).jpg",
+    "license_name": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "width": 800,
+    "height": 640
+  },
+  "luscinia_luscinia": {
+    "author": "Dion Art",
+    "source_url": "https://commons.wikimedia.org/wiki/File:%D0%92%D0%BE%D1%81%D1%82%D0%BE%D1%87%D0%BD%D1%8B%D0%B9_%D1%81%D0%BE%D0%BB%D0%BE%D0%B2%D0%B5%D0%B9_(Luscinia_luscinia),_%D0%91%D0%B8%D1%82%D1%86%D0%B5%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%BB%D0%B5%D1%81.jpg",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "width": 800,
+    "height": 704
+  },
+  "corvus_cornix": {
+    "author": "Chuck Homler / FocusOnWildlife.Me",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Hooded_Crow_(Corvus_cornix)_City_Park,_Skopje,_North_Macedonia.jpg",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "width": 800,
+    "height": 534
+  },
+  "pica_pica": {
+    "author": "Alexis Lours",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Eurasian_magpie_2024_03_03_02.jpg",
+    "license_name": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0",
+    "width": 800,
+    "height": 533
+  },
+  "dendrocopos_major": {
+    "author": "Charles J. Sharp",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Great_spotted_woodpecker_(Dendrocopos_major)_male_Drenthe.jpg",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "width": 800,
+    "height": 533
+  },
+  "sylvia_atricapilla": {
+    "author": "Ron Knight",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Sylvia_atricapilla_-Lullington_Heath,_East_Sussex,_England_-male-8.jpg",
+    "license_name": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "width": 800,
+    "height": 533
+  },
+  "phylloscopus_collybita": {
+    "author": "Andreas Trepte",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Chiffchaff_-_Phylloscopus_collybita.jpg",
+    "license_name": "CC BY-SA 2.5",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.5",
+    "width": 800,
+    "height": 533
+  },
+  "emberiza_citrinella": {
+    "author": "Andreas Trepte",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Goldammer_Emberiza_citrinella.jpg",
+    "license_name": "CC BY-SA 2.5",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.5",
+    "width": 800,
+    "height": 534
+  },
+  "hirundo_rustica": {
+    "author": "Andreas Trepte",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Rauchschwalbe_Hirundo_rustica.jpg",
+    "license_name": "CC BY-SA 2.5",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.5",
+    "width": 800,
+    "height": 533
+  }
+}

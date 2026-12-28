@@ -1,6 +1,7 @@
 """HTML pages and fragments: Jinja2 templates from ``apps/web`` (ADR-0002)."""
 
 import hashlib
+import json
 import secrets
 from functools import cache
 from pathlib import Path
@@ -40,6 +41,9 @@ class Pages:
         )
         self._templates.filters |= {"clock": clock, "plural": plural}
         self._templates.globals |= {"static": cache(self._static), "ticks": ticks}
+        # code → who took the photo and on what terms (birdsound_ml.data.fetch_photos)
+        photos = json.loads((web_dir / "species_photos.json").read_text(encoding="utf-8"))
+        self._templates.globals["photos"] = photos
 
     def render(
         self,

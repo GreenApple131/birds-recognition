@@ -173,6 +173,25 @@ def test_species_pages(client: TestClient) -> None:
     assert client.get("/species", headers=BROWSER).text.count("<li ") == 15
 
 
+def test_photos_are_credited_where_they_are_shown(client: TestClient) -> None:
+    page = client.get("/species/corvus_cornix", headers=BROWSER).text
+    # the author asks for exactly these words
+    for part in (
+        "Chuck Homler / FocusOnWildlife.Me",
+        "CC BY-SA 4.0",
+        "File:Hooded_Crow",
+        "зменшено",
+    ):
+        assert part in page
+    photo = re.search(r'src="(/static/species/corvus_cornix\.jpg[^"]*)"', page)
+    assert photo is not None
+    assert client.get(photo[1]).headers["content-type"] == "image/jpeg"
+
+    everyone = client.get("/species", headers=BROWSER).text
+    assert everyone.count("/static/species/") == len(load_species())
+    assert "Wikimedia Commons" in everyone
+
+
 def test_example_is_shown_only_with_its_whole_attribution(
     client: TestClient, services: Services, make_audio: Callable[..., Path], tmp_path: Path
 ) -> None:
@@ -199,7 +218,15 @@ def test_example_is_shown_only_with_its_whole_attribution(
 
     # in 3D it is a derived work: the same attribution, and it is said that something changed
     scene = client.get(f"{address}/3d", headers=BROWSER).text
-    for part in ("<audio", "XC1", "Ada &lt;b&gt;", row["license_url"], row["url"], "Зміна"):
+    for part in (
+        "<audio",
+        "XC1",
+        "Ada &lt;b&gt;",
+        row["license_url"],
+        row["url"],
+        "Зміна",
+        "Malene",
+    ):
         assert part in scene
     assert f"{address}/3d" in page
     picture = client.get(f"{address}/spectrogram.png")

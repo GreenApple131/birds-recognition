@@ -1,0 +1,18 @@
+# Photos of the species for the pages, chosen by eye from the lead photos of Wikipedia articles.
+# Only CC0, CC BY and CC BY-SA. `author` only where the author asks for a certain wording or
+# Commons adds more than the name.
+parus_major: {file: "Great tit (Parus major), Parc du Rouge-Cloitre, Forêt de Soignes, Brussels (26194636951).jpg", author: Frank Vassen}
+turdus_merula: {file: "Solsort.jpg", author: Malene Thyssen}
+erithacus_rubecula: {file: "Erithacus rubecula with cocked head.jpg"}
+fringilla_coelebs: {file: "Chaffinch (Fringilla coelebs) male.jpg"}
+sturnus_vulgaris: {file: "Common starling (Sturnus vulgaris) breeding male Marken.jpg"}
+passer_domesticus: {file: "House sparrow male in Prospect Park (53532).jpg"}
+cuculus_canorus: {file: "Cuckoo (51169010335).jpg", author: Andy Morffew}
+luscinia_luscinia: {file: "Восточный соловей (Luscinia luscinia), Битцевский лес.jpg"}
+corvus_cornix: {file: "Hooded Crow (Corvus cornix) City Park, Skopje, North Macedonia.jpg", author: Chuck Homler / FocusOnWildlife.Me}
+pica_pica: {file: "Eurasian magpie 2024 03 03 02.jpg"}
+dendrocopos_major: {file: "Great spotted woodpecker (Dendrocopos major) male Drenthe.jpg"}
+sylvia_atricapilla: {file: "Sylvia atricapilla -Lullington Heath, East Sussex, England -male-8.jpg", author: Ron Knight}
+phylloscopus_collybita: {file: "Chiffchaff - Phylloscopus collybita.jpg"}
+emberiza_citrinella: {file: "Goldammer Emberiza citrinella.jpg"}
+hirundo_rustica: {file: "Rauchschwalbe Hirundo rustica.jpg"}

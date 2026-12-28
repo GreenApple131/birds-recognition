@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% set name = species.name_uk if species else recording.original_filename %}
+{% set photo = photos.get(species.code) if species else none %}
 {% block title %}{{ name }} у 3D — BirdSound ID{% endblock %}
 {% block head %}{% if not species %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block scripts %}
@@ -19,9 +20,15 @@
        aria-label="Рельєф звуку. Стрілки повертають, плюс і мінус наближають, пробіл вмикає звук">
     <canvas aria-hidden="true"></canvas>
     {# seen until the scene is ready, and instead of it where there is no WebGL2 #}
-    <img src="{{ picture_url }}" alt="Спектрограма: час зліва направо, високі звуки вгорі">
+    <img class="flat" src="{{ picture_url }}" alt="Спектрограма: час зліва направо, високі звуки вгорі">
     <div class="labels" aria-hidden="true"></div>
     <div class="readout" aria-hidden="true"></div>
+    {% if photo %}
+    <figure class="singer">
+      <img src="{{ static('species/' + species.code + '.jpg') }}" alt="{{ species.name_uk }}">
+      <figcaption>{{ photo.author }}, {{ photo.license_name }}</figcaption>
+    </figure>
+    {% endif %}
   </div>
   {# a click moves the sound; the slider below does the same for a keyboard #}
   <div class="strip" aria-hidden="true">
@@ -55,6 +62,7 @@
 {% with example = species.example, change = "Зміна: звук показано у 3D, тихий фон прибрано." %}
 {% include "fragments/attribution.html" %}
 {% endwith %}
+{% if photo %}{% include "fragments/photo_credit.html" %}{% endif %}
 <h2>Інші птахи</h2>
 <ul class="species-links other-birds">
 {% for s in with_example %}
