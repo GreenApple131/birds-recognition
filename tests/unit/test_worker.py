@@ -2,16 +2,27 @@
 
 import logging
 import os
+import re
 import time
 from pathlib import Path
 
 import pytest
+from celery.schedules import crontab
 
 from birdsound_common.settings import load_settings
 from birdsound_worker import healthcheck
 from birdsound_worker.app_factory import HEARTBEAT_INTERVAL_S, create_celery_app
 from birdsound_worker.settings import WorkerSettings
 from birdsound_worker.tasks import heartbeat
+
+
+@pytest.mark.parametrize("name", ["purge-expired-recordings", "watch-backups"])
+def test_a_restart_does_not_postpone_hourly_tasks(name: str, env_example: Path) -> None:
+    """An interval counts from the start of beat: with frequent restarts it would never end."""
+    app = create_celery_app(load_settings(WorkerSettings, _env_file=env_example))
+    schedule = app.conf.beat_schedule[name]["schedule"]
+    assert isinstance(schedule, crontab)
+    assert re.match(r"<crontab: \d+ \* \* \* \* ", repr(schedule)), "once every hour"
 
 
 def test_beat_schedules_heartbeat(env_example: Path) -> None:
