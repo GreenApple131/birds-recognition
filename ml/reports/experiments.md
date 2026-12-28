@@ -2,7 +2,7 @@
 
 > Звіт доповнюється, доки йдуть експерименти. Усі числа — **валідація**, 724 записи (446 із птахами, 278 без); тест чекає на підсумок. Повна таблиця з усіма метриками — [experiments.csv](experiments.csv).
 
-Кожен варіант змінює щось одне в [baseline](baseline.md). Навчання: `python -m birdsound_ml.training.sweep ml/configs/train/<name>.yaml`.
+Кожен варіант змінює щось одне в [baseline](baseline.md). Навчання: `python -m birdsound_ml.training.sweep ml/configs/train/<name>.yaml`. Перерване навчання та сама команда продовжує з останньої завершеної епохи.
 
 | Варіант | Що змінено | macro-F1 | macro-mAP | Перша відповідь правильна | Знайдено криків |
 |---|---|---|---|---|---|

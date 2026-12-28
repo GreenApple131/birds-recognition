@@ -4,8 +4,10 @@ Weights alone are useless in another process: with other preprocessing or anothe
 species the model still runs and is silently wrong.
 """
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import torch
 
@@ -39,9 +41,16 @@ def save_checkpoint(
         "labels": labels,
         "objective": objective.kind,
     }
-    # Written aside and renamed: an interrupted save must not destroy the best epoch so far
+    save_atomically(content, path)
+
+
+def save_atomically(content: dict[str, Any], path: Path) -> None:
+    """Written aside and renamed: an interrupted save must not destroy the previous file."""
     temporary = path.with_name(path.name + ".tmp")
-    torch.save(content, temporary)
+    with temporary.open("wb") as file:
+        torch.save(content, file)
+        file.flush()
+        os.fsync(file.fileno())  # else a power cut may leave the new name with no content
     temporary.replace(path)
 
 

@@ -3,6 +3,7 @@
 import platform
 import subprocess
 from importlib.metadata import version
+from typing import Any
 
 from birdsound_ml.data.downloader import sha256_file
 from birdsound_ml.data.feature_cache import FeatureCache, index_hash
@@ -11,7 +12,7 @@ from birdsound_ml.data.split import HASH_FILE
 from birdsound_ml.paths import ML_ROOT
 
 
-def provenance(cache: FeatureCache, device: str) -> dict[str, object]:
+def provenance(cache: FeatureCache, device: str) -> dict[str, Any]:
     return {
         "git_sha": _git("rev-parse", "HEAD"),
         # Uncommitted changes: the SHA alone does not describe the code

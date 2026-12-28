@@ -14,6 +14,7 @@ from audio_core.config import PreprocessingConfig
 from birdsound_ml.data.feature_cache import FeatureCache
 from birdsound_ml.evaluation.metrics import average_precisions, macro_average_precision
 from birdsound_ml.paths import CONFIGS_DIR
+from birdsound_ml.training import loop
 from birdsound_ml.training.checkpoint import load_checkpoint
 from birdsound_ml.training.config import TrainConfig, load_train_config, override_preprocessing
 from birdsound_ml.training.loop import train
@@ -180,6 +181,112 @@ def test_run_directory_records_where_the_model_came_from(
     assert meta["config_hash"] == cache.config.config_hash
     for key in ("git_sha", "git_dirty", "index_hash", "manifests", "test_split_hash", "device"):
         assert key in meta
+
+
+# --- Continuing an interrupted run ---
+
+
+def _train_until(
+    function: str, call: int, config: TrainConfig, cache: FeatureCache, run_dir: Path
+) -> None:
+    """The laptop goes off when the loop calls ``function`` for the ``call``-th time."""
+    original, calls = getattr(loop, function), iter(range(1, 1000))
+
+    def interrupted(*args: object) -> object:
+        if next(calls) == call:
+            raise KeyboardInterrupt
+        return original(*args)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(loop, function, interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            train(config, cache, CODES, device="cpu", run_dir=run_dir)
+
+
+def _history(run_dir: Path) -> list[dict[str, float]]:
+    lines = [json.loads(line) for line in (run_dir / "history.jsonl").read_text().splitlines()]
+    return [{k: v for k, v in line.items() if k != "seconds"} for line in lines]
+
+
+@pytest.mark.parametrize(
+    ("function", "call"),
+    [
+        ("macro_average_precision", 3),  # in the middle of epoch 3
+        ("save_progress", 3),  # epoch 3 is in the history, but its state is not saved
+    ],
+)
+def test_continued_run_equals_an_uninterrupted_one(
+    cache: FeatureCache,
+    tmp_path: Path,
+    function: str,
+    call: int,
+) -> None:
+    # Every source of randomness is on: sampler, dropout, augmentations
+    augment = {"time_shift_s": 0.1, "time_masks": 1, "time_width": 4, "mixup_alpha": 0.4}
+    config = TrainConfig.model_validate(CONFIG.model_dump() | {"augment": augment})
+    whole = train(config, cache, CODES, device="cpu", run_dir=tmp_path / "whole")
+
+    _train_until(function, call, config, cache, tmp_path / "cut")
+    torch.rand(5)  # another process has another random state
+    assert train(config, cache, CODES, device="cpu", run_dir=tmp_path / "cut") == whole
+
+    assert _history(tmp_path / "cut") == _history(tmp_path / "whole")
+    expected = load_checkpoint(tmp_path / "whole/best.pt").model.state_dict()
+    for name, tensor in load_checkpoint(tmp_path / "cut/best.pt").model.state_dict().items():
+        assert torch.equal(tensor, expected[name]), name
+
+
+def test_continued_run_says_so_and_leaves_no_state_behind(
+    cache: FeatureCache, tmp_path: Path
+) -> None:
+    _train_until("macro_average_precision", 3, CONFIG, cache, tmp_path / "run")
+    assert (tmp_path / "run/last.pt").exists()
+    train(CONFIG, cache, CODES, device="cpu", run_dir=tmp_path / "run")
+    assert not (tmp_path / "run/last.pt").exists()  # three times the size of the model
+    meta = json.loads((tmp_path / "run/meta.json").read_text())
+    assert [part["after_epoch"] for part in meta["continued"]] == [2]
+
+
+def test_best_model_is_not_lost_between_the_two_files(
+    cache: FeatureCache, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = CONFIG.model_copy(update={"patience": 1})
+    scores = iter([0.9, 0.1])
+    monkeypatch.setattr(loop, "macro_average_precision", lambda *_: next(scores))
+    # Epoch 1 stays the best, and its state is saved, but best.pt is not
+    _train_until("save_checkpoint", 1, config, cache, tmp_path / "run")
+    assert not (tmp_path / "run/best.pt").exists()
+    assert train(config, cache, CODES, device="cpu", run_dir=tmp_path / "run").best_epoch == 1
+    assert load_checkpoint(tmp_path / "run/best.pt").labels == CODES
+
+
+def test_stopping_early_is_not_forgotten_by_an_interruption(
+    cache: FeatureCache, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = CONFIG.model_copy(update={"patience": 1})
+    scores = iter([0.7, 0.6, 0.9])
+    monkeypatch.setattr(loop, "macro_average_precision", lambda *_: next(scores))
+    # epoch 2 was the last one, the result is not written
+    _train_until("_write_json", 2, config, cache, tmp_path / "run")
+    assert train(config, cache, CODES, device="cpu", run_dir=tmp_path / "run").best_epoch == 1
+
+
+def test_run_is_not_continued_with_other_settings_or_data(
+    cache: FeatureCache, tmp_path: Path
+) -> None:
+    _train_until("macro_average_precision", 2, CONFIG, cache, tmp_path / "run")
+    other = CONFIG.model_copy(update={"lr": 0.5})
+    with pytest.raises(ValueError, match="other settings"):
+        train(other, cache, CODES, device="cpu", run_dir=tmp_path / "run")
+    fewer = FeatureCache(cache.directory, cache.index.iloc[3:], cache.config)
+    with pytest.raises(ValueError, match="other data"):
+        train(CONFIG, fewer, CODES, device="cpu", run_dir=tmp_path / "run")
+
+
+def test_finished_run_is_never_overwritten(cache: FeatureCache, tmp_path: Path) -> None:
+    train(CONFIG, cache, CODES, device="cpu", run_dir=tmp_path / "run")
+    with pytest.raises(FileExistsError):
+        train(CONFIG, cache, CODES, device="cpu", run_dir=tmp_path / "run")
 
 
 # --- Multi-class variant (P4-T6) ---

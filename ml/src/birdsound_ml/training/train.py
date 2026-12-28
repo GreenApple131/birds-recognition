@@ -1,6 +1,7 @@
 """Train a model from a config file (P3-T3).
 
     uv run python -m birdsound_ml.training.train ml/configs/train/baseline.yaml [--device cpu]
+    uv run python -m birdsound_ml.training.train --resume ml/runs/<id>
 
 The result is ``ml/runs/<name>-<time>/``. It is copied to MLflow if the server answers
 (``make up-ml``); if not, ``birdsound_ml.training.tracking`` copies it later.
@@ -28,14 +29,16 @@ logger = logging.getLogger(__name__)
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Train a model (P3-T3)")
-    parser.add_argument("config", type=Path)
+    what = parser.add_mutually_exclusive_group(required=True)
+    what.add_argument("config", nargs="?", type=Path)
+    what.add_argument("--resume", type=Path, help="finish this interrupted run")
     parser.add_argument("--device", default=default_device())
     parser.add_argument("--workers", type=int, default=2, help="processes that read the cache")
     parser.add_argument("--no-mlflow", action="store_true")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    config = load_train_config(args.config)
+    config = load_train_config(args.resume / "config.yaml" if args.resume else args.config)
     species = load_species()
     cache = open_cache(
         load_recordings(),
@@ -44,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
         override_preprocessing(load_preprocessing(), config.preprocessing),
         config.strategy,
     )
-    run_dir = RUNS_DIR / f"{config.name}-{datetime.now():%Y%m%d-%H%M%S}"
+    run_dir = args.resume or RUNS_DIR / f"{config.name}-{datetime.now():%Y%m%d-%H%M%S}"
     logger.info("%s on %s", run_dir.name, args.device)
     result = train(
         config,

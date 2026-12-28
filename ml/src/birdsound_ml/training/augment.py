@@ -37,8 +37,9 @@ class Augmenter:
         self._config = config
         self._preprocessing = preprocessing
         self._noise = noise
-        # On the CPU, so that the same seed gives the same batches on every device
-        self._random = torch.Generator().manual_seed(seed)
+        # On the CPU, so that the same seed gives the same batches on every device.
+        # Public: an interrupted run saves its state
+        self.random = torch.Generator().manual_seed(seed)
 
     def __call__(self, features: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> Batch:
         c, n = self._config, len(features)
@@ -46,11 +47,11 @@ class Augmenter:
             limit = round(c.time_shift_s * self._preprocessing.sample_rate)
             limit //= self._preprocessing.hop_length
             features = shift_time(
-                features, torch.randint(-limit, limit + 1, (n,), generator=self._random)
+                features, torch.randint(-limit, limit + 1, (n,), generator=self.random)
             )
         if c.overlap_probability > 0:
             chosen = (self._uniform(n) < c.overlap_probability).to(features.device)
-            partners = torch.randperm(n, generator=self._random).to(features.device)
+            partners = torch.randperm(n, generator=self.random).to(features.device)
             low, high = c.overlap_snr_db
             snr = low + (high - low) * self._uniform(n)
             mixed = mix_background(features, features[partners], snr.to(features))
@@ -60,7 +61,7 @@ class Augmenter:
             mask = torch.where(chosen[:, None], known, mask)
         if c.noise_probability > 0 and self._noise is not None:
             chosen = self._uniform(n) < c.noise_probability
-            picks = torch.randint(len(self._noise), (n,), generator=self._random)
+            picks = torch.randint(len(self._noise), (n,), generator=self.random)
             low, high = c.noise_snr_db
             snr = low + (high - low) * self._uniform(n)
             noise = self._noise[picks.to(self._noise.device)].to(features)
@@ -69,7 +70,7 @@ class Augmenter:
         features = normalise(features, self._preprocessing)
         if c.mixup_alpha > 0:
             shares = self._beta(c.mixup_alpha, n)
-            partners = torch.randperm(n, generator=self._random)
+            partners = torch.randperm(n, generator=self.random)
             features, target, mask = mixup(features, target, mask, shares, partners)
         features = self._hide(features, -1, c.time_masks, c.time_width)
         features = self._hide(features, -2, c.freq_masks, c.freq_width)
@@ -89,12 +90,12 @@ class Augmenter:
         return features
 
     def _uniform(self, n: int) -> torch.Tensor:
-        return torch.rand(n, generator=self._random)
+        return torch.rand(n, generator=self.random)
 
     def _beta(self, alpha: float, n: int) -> torch.Tensor:
         """Beta(alpha, alpha) from two gamma draws: torch.distributions takes no generator."""
         concentration = torch.full((2, n), alpha)
-        a, b = torch._standard_gamma(concentration, generator=self._random)
+        a, b = torch._standard_gamma(concentration, generator=self.random)
         return a / (a + b).clamp(min=1e-8)
 
 

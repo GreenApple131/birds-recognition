@@ -5,6 +5,8 @@ Everything about a run lands in its directory, with or without MLflow:
     meta.json       code, data and preprocessing versions, the result
     history.jsonl   one line per epoch
     best.pt         checkpoint of the best epoch
+    last.pt         state after the last epoch, only while the run is unfinished: calling
+                    ``train`` again with the same directory continues from it
 """
 
 import json
@@ -26,10 +28,11 @@ from birdsound_ml.data.feature_cache import FeatureCache
 from birdsound_ml.evaluation.metrics import macro_average_precision
 from birdsound_ml.training.augment import Augmenter
 from birdsound_ml.training.checkpoint import save_checkpoint
-from birdsound_ml.training.config import TrainConfig, save_train_config
+from birdsound_ml.training.config import TrainConfig, load_train_config, save_train_config
 from birdsound_ml.training.dataset import CachedWindowDataset, balanced_sampler
 from birdsound_ml.training.loss import Objective
 from birdsound_ml.training.model import build_model, head_parameters
+from birdsound_ml.training.progress import Progress, Stateful, load_progress, save_progress
 from birdsound_ml.training.provenance import provenance
 
 logger = logging.getLogger(__name__)
@@ -75,11 +78,20 @@ def train(
     run_dir: Path,
     workers: int = 0,
 ) -> TrainResult:
-    """Train one model. On the CPU the same config and data give the same numbers."""
-    run_dir.mkdir(parents=True)
-    save_train_config(config, run_dir / "config.yaml")
-    meta = provenance(cache, device)
-    _write_json(run_dir / "meta.json", meta)
+    """Train one model, or finish an interrupted run if ``run_dir`` holds one.
+
+    On the CPU the same config and data give the same numbers, with or without a pause.
+    """
+    state_file = run_dir / "last.pt"
+    unfinished = state_file.exists()
+    now = provenance(cache, device)
+    if unfinished:
+        meta = _meta_to_continue(run_dir, config, now)
+    else:
+        run_dir.mkdir(parents=True)
+        save_train_config(config, run_dir / "config.yaml")
+        meta = now
+        _write_json(run_dir / "meta.json", meta)
 
     seed_everything(config.seed, device)
     train_set = CachedWindowDataset(cache, codes, "train", raw=True)
@@ -111,9 +123,27 @@ def train(
         pct_start=config.warmup,
     )
 
-    started = time.monotonic()
-    best = TrainResult(best_epoch=0, best_score=-math.inf)
-    for epoch in range(1, config.epochs + 1):
+    def save_best() -> None:
+        save_checkpoint(run_dir / "best.pt", model, config.model, cache.config, codes, objective)
+
+    parts: dict[str, Stateful] = {"model": model, "optimizer": optimizer, "schedule": schedule}
+    generators = [draws, augment.random]
+    done = Progress()
+    if unfinished:
+        done = load_progress(state_file, parts, generators, device)
+        logger.info("continuing after epoch %d", done.epoch)
+        _forget_epochs_after(done.epoch, run_dir / "history.jsonl")
+        meta.setdefault("continued", []).append(
+            {"after_epoch": done.epoch, **{key: now[key] for key in ("git_sha", "git_dirty")}}
+        )
+        _write_json(run_dir / "meta.json", meta)
+        if done.best_epoch == done.epoch:
+            save_best()  # the interruption may have come between the two files
+
+    for epoch in range(done.epoch + 1, config.epochs + 1):
+        if epoch - 1 - done.best_epoch >= config.patience:
+            logger.info("no better epoch in the last %d: stopping", config.patience)
+            break
         epoch_started = time.monotonic()
         train_loss = _train_epoch(
             model, train_loader, augment, objective, optimizer, schedule, device
@@ -122,13 +152,14 @@ def train(
         score = macro_average_precision(
             predictions.probabilities, predictions.targets, predictions.masks
         )
+        seconds = time.monotonic() - epoch_started
         record = {
             "epoch": epoch,
             "train_loss": train_loss,
             "val_loss": predictions.loss,
             "val_macro_map": score,
             "lr": schedule.get_last_lr()[-1],
-            "seconds": round(time.monotonic() - epoch_started, 1),
+            "seconds": round(seconds, 1),
         }
         with (run_dir / "history.jsonl").open("a", encoding="utf-8") as history:
             history.write(json.dumps(record) + "\n")
@@ -136,23 +167,42 @@ def train(
             "epoch %2d: train loss %.4f, val loss %.4f, val macro-mAP %.4f, %.0f s",
             *(record[k] for k in ("epoch", "train_loss", "val_loss", "val_macro_map", "seconds")),
         )
-        if score > best.best_score:
-            best = TrainResult(epoch, score)
-            save_checkpoint(
-                run_dir / "best.pt", model, config.model, cache.config, codes, objective
-            )
-        elif epoch - best.best_epoch >= config.patience:
-            logger.info("no better epoch in the last %d: stopping", config.patience)
-            break
+        better = score > done.best_score
+        done = Progress(
+            epoch=epoch,
+            best_epoch=epoch if better else done.best_epoch,
+            best_score=float(score) if better else done.best_score,
+            seconds=done.seconds + seconds,
+        )
+        save_progress(state_file, done, parts, generators, device)
+        if better:
+            save_best()
 
     meta |= {
-        "best_epoch": best.best_epoch,
-        "best_val_macro_map": best.best_score,
+        "best_epoch": done.best_epoch,
+        "best_val_macro_map": done.best_score,
         "parameters": sum(p.numel() for p in model.parameters() if p.requires_grad),
-        "minutes": round((time.monotonic() - started) / 60, 1),
+        "minutes": round(done.seconds / 60, 1),
     }
     _write_json(run_dir / "meta.json", meta)
-    return best
+    state_file.unlink()
+    return TrainResult(done.best_epoch, done.best_score)
+
+
+def _meta_to_continue(run_dir: Path, config: TrainConfig, now: dict[str, Any]) -> dict[str, Any]:
+    """The record of the interrupted run; an error if the rest would not be the same run."""
+    if load_train_config(run_dir / "config.yaml") != config:
+        raise ValueError(f"{run_dir.name} was started with other settings")
+    meta: dict[str, Any] = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+    if any(meta[key] != now[key] for key in ("config_hash", "index_hash")):
+        raise ValueError(f"{run_dir.name} was started on other data")
+    return meta
+
+
+def _forget_epochs_after(epoch: int, history: Path) -> None:
+    """An epoch can be in the history without its state: it will be trained again."""
+    lines = history.read_text(encoding="utf-8").splitlines(keepends=True)
+    history.write_text("".join(lines[:epoch]), encoding="utf-8")
 
 
 def seed_everything(seed: int, device: str) -> None:
@@ -221,5 +271,5 @@ def _train_epoch(
     return mean
 
 
-def _write_json(path: Path, content: dict[str, object]) -> None:
+def _write_json(path: Path, content: dict[str, Any]) -> None:
     path.write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")

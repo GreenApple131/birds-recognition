@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 
 from birdsound_ml.training.config import TrainConfig, save_train_config
-from birdsound_ml.training.sweep import add_row, changes, result_row
+from birdsound_ml.training.sweep import add_row, changes, earlier_run, result_row
 
 
 def test_changes_name_only_what_differs_from_the_baseline() -> None:
@@ -33,3 +33,32 @@ def test_evaluating_a_run_again_replaces_its_row(tmp_path: Path) -> None:
     add_row({"name": "b", "run": "b-1", "score": 0.6}, table)
     add_row({"name": "a", "run": "a-1", "score": 0.7}, table)
     assert pd.read_csv(table).set_index("run")["score"].to_dict() == {"b-1": 0.6, "a-1": 0.7}
+
+
+def _run_dir(root: Path, name: str, config: TrainConfig, meta: dict[str, object]) -> Path:
+    directory = root / name
+    directory.mkdir()
+    save_train_config(config, directory / "config.yaml")
+    (directory / "meta.json").write_text(json.dumps(meta))
+    return directory
+
+
+def test_sweep_continues_the_newest_run_that_can_be_continued(tmp_path: Path) -> None:
+    config = TrainConfig(name="x")
+    assert earlier_run(config, tmp_path) is None
+    _run_dir(tmp_path, "x-20260101-000000", config, {})  # stopped before its state was saved
+    assert earlier_run(config, tmp_path) is None
+    interrupted = _run_dir(tmp_path, "x-20260102-000000", config, {})
+    (interrupted / "last.pt").touch()
+    assert earlier_run(config, tmp_path) == interrupted
+    # Trained to the end, but the evaluation was interrupted
+    trained = _run_dir(tmp_path, "x-20260103-000000", config, {"best_epoch": 3})
+    assert earlier_run(config, tmp_path) == trained
+
+
+def test_sweep_does_not_continue_a_run_of_another_config(tmp_path: Path) -> None:
+    changed = _run_dir(tmp_path, "x-20260101-000000", TrainConfig(name="x", seed=1), {})
+    longer_name = _run_dir(tmp_path, "x-aug-20260101-000000", TrainConfig(name="x-aug"), {})
+    for directory in (changed, longer_name):
+        (directory / "last.pt").touch()
+    assert earlier_run(TrainConfig(name="x"), tmp_path) is None

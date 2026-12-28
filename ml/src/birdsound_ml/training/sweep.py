@@ -4,8 +4,8 @@
 
 Each experiment is trained, evaluated on the validation split (never on test) and added to
 ``ml/reports/experiments.csv``. A config that is already in the table is skipped, so an
-interrupted sweep continues where it stopped. A feature cache that a config needs and that does
-not exist yet is built first.
+interrupted sweep continues where it stopped, and a run stopped halfway goes on after its last
+finished epoch. A feature cache that a config needs and that does not exist yet is built first.
 """
 
 import argparse
@@ -60,6 +60,22 @@ def add_row(row: dict[str, object], table: Path = TABLE) -> None:
     new.to_csv(table, index=False)
 
 
+def earlier_run(config: TrainConfig, runs_dir: Path = RUNS_DIR) -> Path | None:
+    """The newest run of exactly this config that can be continued or only lacks evaluation."""
+    for run_dir in sorted(runs_dir.glob(f"{config.name}-*"), reverse=True):
+        if not (run_dir / "meta.json").exists():
+            continue
+        if load_train_config(run_dir / "config.yaml") != config:
+            continue
+        if (run_dir / "last.pt").exists() or _is_trained(run_dir):
+            return run_dir
+    return None
+
+
+def _is_trained(run_dir: Path) -> bool:
+    return "best_epoch" in json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+
+
 def _flat(values: dict[str, object], prefix: str = "") -> dict[str, object]:
     result: dict[str, object] = {}
     for key, value in values.items():
@@ -72,14 +88,16 @@ def _flat(values: dict[str, object], prefix: str = "") -> dict[str, object]:
 def _run(config_path: Path) -> None:
     """In separate processes: each one returns its memory to the system when it ends."""
     config = load_train_config(config_path)
-    before = set(RUNS_DIR.glob(f"{config.name}-*"))
     python = [sys.executable, "-m"]
     subprocess.run(
         [*python, "birdsound_ml.training.sweep", "--cache", str(config_path)], check=True
     )
-    train = [*python, "birdsound_ml.training.train", str(config_path), "--no-mlflow"]
-    subprocess.run(train, check=True)
-    (run_dir,) = set(RUNS_DIR.glob(f"{config.name}-*")) - before
+    run_dir = earlier_run(config)
+    if run_dir is None or not _is_trained(run_dir):
+        what = [str(config_path)] if run_dir is None else ["--resume", str(run_dir)]
+        train = [*python, "birdsound_ml.training.train", *what, "--no-mlflow"]
+        subprocess.run(train, check=True)
+        run_dir = earlier_run(config)
     evaluate = [*python, "birdsound_ml.training.sweep", "--evaluate", str(run_dir)]
     subprocess.run(evaluate, check=True, timeout=EVALUATION_LIMIT_S)
 
