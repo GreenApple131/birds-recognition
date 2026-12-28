@@ -58,7 +58,7 @@
 | S1 | Recording-level **macro-F1** на тест-спліті, власна CNN | ≥ 0.70 — ✅ **0.757** (baseline, 2026-12-24) | `ml/evaluation` на замороженому тест-маніфесті |
 | S2 | Recording-level **macro-F1**, transfer learning | ≥ 0.80 — ✅ **0.883** (`cnn-0.2.0`, 2026-12-28) | те саме |
 | S3 | **macro-mAP** (window-level) найкращої моделі | ≥ 0.80 — ✅ **0.920** (baseline: 0.774) | те саме |
-| S4 | **p95 латентність** аналізу 1-хв запису (від `processing` до `done`) на 2 vCPU | ≤ 10 с | Prometheus-гістограма, locust-прогін |
+| S4 | **p95 латентність** аналізу 1-хв запису (від `processing` до `done`) на 2 vCPU | ≤ 10 с — ✅ **2.0 с** на двох ядрах M2 ([звіт](../reports/load_test.md)); на сервері ще перевірити | Prometheus-гістограма, locust-прогін |
 | S5 | Паритет PyTorch vs ONNX Runtime | max abs diff ймовірностей ≤ 1e-4 — ✅ 1e-6 | паритет-тест у CI |
 | S6 | Відтворюваність | весь стек піднімається `make up` однією командою на чистій машині з Docker | інструкція в README + CI |
 | S7 | Документованість | кожна фаза має артефакт (таблиця/графік/ендпоінт) і заповнений «навчальний чекпоінт» | self-review за [08-detailed-plan](08-detailed-plan.md) |

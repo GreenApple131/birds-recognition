@@ -49,7 +49,10 @@ class UploadAndWait(HttpUser):
             return  # already counted as a failure
         url = f"/api/v1/analyses/{created.json()['analysis_id']}"
         name = "/api/v1/analyses/[id]"
-        with self.client.get(f"{url}/events", name=f"{name}/events", stream=True) as stream:
+        # catch_response: without it locust refuses ``with``, and the visitor would not wait
+        with self.client.get(
+            f"{url}/events", name=f"{name}/events", stream=True, catch_response=True
+        ) as stream:
             for _ in stream.iter_lines():
                 pass  # the server closes the stream after the last status
         _report(self.client.get(url, name=name).json())
