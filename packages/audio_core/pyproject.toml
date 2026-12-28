@@ -12,6 +12,7 @@ dependencies = [
 # Spectrograms need torch (hundreds of MB). The api only probes and decodes uploads, so it
 # installs plain audio-core; worker and ml install audio-core[dsp].
 dsp = [
+    "pillow>=13.0",
     "torch>=2.16.0",
     "torchaudio>=2.11.1",
 ]

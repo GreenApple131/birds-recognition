@@ -1,5 +1,6 @@
 """P7: pages as a browser gets them, without the JavaScript."""
 
+import json
 import re
 import uuid
 from collections.abc import Callable
@@ -117,6 +118,31 @@ def test_result_page(
     assert all(float(left) + float(width) <= 100.01 for left, width in positions)
 
 
+def test_result_in_3d(
+    client: TestClient, services: Services, worker: Runtime, analysis_id: uuid.UUID
+) -> None:
+    address = f"/analyses/{analysis_id}"
+    for part in ("3d", "spectrogram.png"):  # nothing to draw yet
+        assert client.get(f"{address}/{part}", headers=BROWSER).status_code == 404
+
+    run_analysis(worker, analysis_id, "task")
+    assert f'href="{address}/3d"' in client.get(address, headers=BROWSER).text
+    page = client.get(f"{address}/3d", headers=BROWSER)
+    assert page.status_code == 200
+    assert f'src="{address}/spectrogram.png"' in page.text  # our own address, not the storage
+    bands = re.search(r'data-band-hz="([^"]+)"', page.text)
+    assert bands is not None
+    frequencies = json.loads(bands[1])
+    assert len(frequencies) == 128
+    assert frequencies == sorted(frequencies)
+    for script in re.findall(r'src="(/static/scene/[^"]+)"', page.text):
+        assert client.get(script).status_code == 200, script
+
+    picture = client.get(f"{address}/spectrogram.png")
+    assert picture.content.startswith(b"\x89PNG")
+    assert "private" in picture.headers["cache-control"]
+
+
 def test_result_without_birds_and_failed_analysis(
     client: TestClient, services: Services, analysis_id: uuid.UUID
 ) -> None:
@@ -171,10 +197,24 @@ def test_example_is_shown_only_with_its_whole_attribution(
     example = client.get(f"/api/v1{address}").json()["example"]
     assert (example["recordist"], example["license_name"]) == (row["recordist"], row["license"])
 
+    # in 3D it is a derived work: the same attribution, and it is said that something changed
+    scene = client.get(f"{address}/3d", headers=BROWSER).text
+    for part in ("<audio", "XC1", "Ada &lt;b&gt;", row["license_url"], row["url"], "Зміна"):
+        assert part in scene
+    assert f"{address}/3d" in page
+    picture = client.get(f"{address}/spectrogram.png")
+    assert picture.headers["content-type"] == "image/png"
+    assert picture.content.startswith(b"\x89PNG")
+
     with services.sessions.begin() as db:
         db.execute(update(Species).values(example_recordist=None))
     assert "<audio" not in client.get(address, headers=BROWSER).text
-    services.media.delete_prefix("species/turdus_merula/")
+    assert client.get(f"{address}/3d", headers=BROWSER).status_code == 404
+    # not the whole folder: the real example of the running site lies in the same bucket
+    for name in ("XC1.mp3", "XC1.png"):
+        services.media.client.delete_object(
+            Bucket=services.media.bucket, Key=f"species/turdus_merula/{name}"
+        )
 
 
 def test_species_api(client: TestClient) -> None:

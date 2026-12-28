@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from audio_core.io import AudioError, decode, make_preview
 from audio_core.pipeline import Analysis as Findings
+from audio_core.spectrogram import Spectrogram, draw_spectrogram
 from audio_core.waveform import outline
 from birdsound_common.storage import ObjectNotFoundError, StorageError
 from birdsound_db.analyses import event, event_channel
@@ -40,7 +41,6 @@ from birdsound_worker.metrics import (
 )
 from birdsound_worker.model_store import ModelMismatchError
 from birdsound_worker.runtime import Runtime
-from birdsound_worker.spectrogram import Spectrogram, draw_spectrogram
 
 # Pauses before the retries. One more attempt than pauses.
 RETRY_DELAYS_S = (10, 30, 90)

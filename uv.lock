@@ -202,6 +202,7 @@ dependencies = [
 
 [package.optional-dependencies]
 dsp = [
+    { name = "pillow" },
     { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
     { name = "torchaudio", version = "2.11.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
@@ -215,6 +216,7 @@ onnx = [
 requires-dist = [
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "onnxruntime", marker = "extra == 'onnx'", specifier = ">=1.31" },
+    { name = "pillow", marker = "extra == 'dsp'", specifier = ">=13.0" },
     { name = "pydantic", specifier = ">=2.14" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'dsp'", specifier = ">=2.16.0", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "sys_platform != 'linux' and extra == 'dsp'", specifier = ">=2.16.0" },
@@ -432,7 +434,6 @@ dependencies = [
     { name = "birdsound-db" },
     { name = "celery", extra = ["redis"] },
     { name = "numpy" },
-    { name = "pillow" },
     { name = "redis" },
     { name = "sqlalchemy" },
     { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
@@ -446,7 +447,6 @@ requires-dist = [
     { name = "birdsound-db", editable = "packages/db" },
     { name = "celery", extras = ["redis"], specifier = ">=5.7.0" },
     { name = "numpy", specifier = ">=2.5.5" },
-    { name = "pillow", specifier = ">=13.0" },
     { name = "redis", specifier = ">=8.2" },
     { name = "sqlalchemy", specifier = ">=2.1.10" },
     { name = "torch", marker = "sys_platform != 'linux'", specifier = ">=2.16.0" },

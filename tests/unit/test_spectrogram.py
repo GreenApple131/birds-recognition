@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -13,11 +14,13 @@ from PIL import Image
 from audio_core.config import PreprocessingConfig
 from audio_core.features import FeatureExtractor, overview
 from audio_core.io import decode, make_preview
-from birdsound_worker.spectrogram import draw_spectrogram
+from audio_core.mel import band_frequencies
+from audio_core.spectrogram import _COLOURS, draw_spectrogram
 
 AudioFactory = Callable[..., Path]
 CONFIG = PreprocessingConfig()
 RATE = CONFIG.sample_rate
+ROOT = Path(__file__).parents[2]
 
 
 def _noise(seconds: float) -> np.ndarray:
@@ -72,6 +75,28 @@ def test_high_frequencies_are_on_top() -> None:
     rows = np.asarray(image).mean(axis=1)
 
     assert rows.argmax() < 40
+
+
+@pytest.mark.parametrize("hz", [500, 1000, 4000, 8000, 12_000])
+def test_axis_marks_a_tone_where_the_picture_shows_it(hz: int) -> None:
+    t = np.arange(RATE) / RATE
+    tone = np.sin(2 * np.pi * hz * t).astype(np.float32)
+    band = overview(tone, CONFIG, max_columns=1000).decibels.mean(axis=1).argmax()
+
+    frequencies = np.array(band_frequencies(CONFIG))
+    assert len(frequencies) == CONFIG.n_mels
+    assert np.abs(frequencies - hz).argmin() == band
+
+
+def test_scene_reads_the_loudness_back_from_the_colours() -> None:
+    """scene/scene.js takes the height from red + green + blue, so the sum must only grow."""
+    script = (ROOT / "apps/web/static/scene/scene.js").read_text(encoding="utf-8")
+    found = re.search(r"const COLOURS = (\[.*?\]);", script, re.DOTALL)
+    assert found is not None
+    colours = json.loads(re.sub(r",\s*\]$", "]", found[1]))
+    assert colours == [list(colour) for colour in _COLOURS]
+    sums = [sum(colour) for colour in colours]
+    assert sums == sorted(set(sums))
 
 
 def test_silence_is_drawn_too() -> None:

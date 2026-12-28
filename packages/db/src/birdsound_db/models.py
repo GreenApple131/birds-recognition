@@ -155,6 +155,12 @@ class Species(Base):
     example_license_url: Mapped[str | None]
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
 
+    @property
+    def example_spectrogram_key(self) -> str | None:
+        """The picture lies next to the sound, and both are published together."""
+        key = self.example_audio_key
+        return None if key is None else key.removesuffix(".mp3") + ".png"
+
 
 class ModelVersion(Base):
     """A registered model package (``audio_core.model_package``)."""

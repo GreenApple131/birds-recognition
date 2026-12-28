@@ -1,4 +1,4 @@
-"""Spectrogram of a recording as a PNG for the result page (P6-T6)."""
+"""Spectrogram of a recording as a PNG for the pages: flat (P6-T6) and in 3D (P7-T9)."""
 
 import io
 from typing import NamedTuple
@@ -16,6 +16,7 @@ RANGE_DB = 70.0
 # The brightest colour is not the maximum: one click of the microphone would darken all the rest
 TOP_PERCENTILE = 99.9
 
+# static/scene/scene.js holds the same colours: it reads the loudness back from the picture.
 # Black → purple → orange → pale yellow, brightness grows evenly ("magma" of matplotlib)
 _COLOURS = (
     (0, 0, 4),

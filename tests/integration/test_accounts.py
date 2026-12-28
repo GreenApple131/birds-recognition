@@ -206,6 +206,8 @@ def test_recordings_of_a_user_do_not_exist_for_others(
         f"{analysis}/events",
         f"{analysis}/spectrogram",
         page,
+        f"{page}/3d",
+        f"{page}/spectrogram.png",
     )
     for path in paths:
         assert client.get(path, follow_redirects=False).status_code in (200, 307), path

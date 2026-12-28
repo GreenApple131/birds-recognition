@@ -13,6 +13,7 @@
   {% set example = species.example %}
   <audio controls preload="none" src="{{ example.audio_url }}"></audio>
   {% include "fragments/attribution.html" %}
+  <p><a class="button" href="/species/{{ species.code }}/3d">Подивитися спів у 3D</a></p>
   {% else %}
   <p>Послухайте на
     <a href="https://xeno-canto.org/species/{{ species.latin_name | replace(' ', '-') }}">xeno-canto</a>:

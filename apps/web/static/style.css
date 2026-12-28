@@ -140,6 +140,50 @@ input[type="email"], input[type="password"] {
 .cursor { position: absolute; top: 0; bottom: 1.5rem; left: 0; width: 2px; background: var(--ink); pointer-events: none; }
 .spectrogram ~ .cursor { box-shadow: 0 0 0 1px var(--card); }
 
+/* --- 3D: dark in both themes, like the flat picture --- */
+.landscape { padding: 0; overflow: hidden; margin-bottom: 1rem; }
+.stage {
+  position: relative; aspect-ratio: 16 / 9; min-height: 20rem; width: 100%; overflow: hidden;
+  background: #07060c; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none;
+}
+.stage:active { cursor: grabbing; }
+.stage:focus-visible { outline-offset: -4px; }
+.stage canvas, .stage img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.landscape:not(.ready) .view { display: none; }
+.stage canvas, .landscape.ready .stage img { visibility: hidden; }
+.landscape.ready .stage canvas { visibility: visible; }
+.stage img { pointer-events: none; }
+.labels { position: absolute; inset: 0; pointer-events: none; }
+.labels span {
+  position: absolute; left: 0; top: 0; color: #c9c4d8; font-size: .75rem; white-space: nowrap;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+  font-variant-numeric: tabular-nums;
+}
+.landscape .controls { padding: .75rem 1rem; margin: 0; }
+.landscape .error { margin: 0 1rem 1rem; }
+.tabs { display: flex; gap: .5rem; padding: .75rem 1rem; }
+.tabs button { min-height: 2.25rem; padding-block: .25rem; }
+.tabs [aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.landscape:not(.ready) .tabs, .landscape:not(.ready) .strip { display: none; }
+.readout {
+  position: absolute; left: 1rem; top: .75rem; color: #e9e6f2; pointer-events: none;
+  font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #000;
+}
+.strip { position: relative; height: 64px; background: #000004; cursor: pointer; }
+.strip img { display: block; width: 100%; height: 100%; }
+.strip .cursor { bottom: 0; background: #fff; }
+.time-colours { position: absolute; inset: auto 0 0; height: 4px; display: none; }
+[data-shown="trajectory"] .time-colours {
+  display: block; background: linear-gradient(90deg, #3b61cc, #219eb8, #33c780, #9edb40, #fce640);
+}
+.about-view p { margin-bottom: .5rem; max-width: 46rem; }
+.seek { flex: 1 1 10rem; accent-color: var(--accent); }
+.view { display: flex; flex-wrap: wrap; gap: .5rem; }
+.view button { padding-inline: .9rem; }
+.landscape:fullscreen { display: flex; flex-direction: column; border: 0; border-radius: 0; }
+.landscape:fullscreen .stage { flex: 1; aspect-ratio: auto; min-height: 0; touch-action: none; }
+[aria-current="page"] { color: inherit; font-weight: 600; text-decoration: none; }
+
 .found { width: 100%; border-collapse: separate; border-spacing: 0; }
 .found th, .found td { text-align: left; vertical-align: top; padding: .6rem .75rem .6rem 0; }
 .found thead th { font-size: .85rem; color: var(--ink-soft); font-weight: 500; padding-top: 0; }

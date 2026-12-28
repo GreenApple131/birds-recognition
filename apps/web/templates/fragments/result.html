@@ -24,6 +24,7 @@ left: {{ (d.start_s / duration * 100) | round(3) }}%; width: {{ (([d.end_s, dura
     <button type="button" class="play" aria-label="Слухати">▶</button>
     <span class="time"><span class="now">0:00</span> / {{ duration | clock }}</span>
     <span class="hint">Натисніть на картинку або на смужку виду, щоб почути цей момент.</span>
+    <a href="/analyses/{{ analysis.id }}/3d">Подивитися у 3D</a>
   </div>
   <p class="error playback-error" hidden>Не вдалося завантажити звук. Оновіть сторінку.</p>
   <div class="scroll" tabindex="0" role="group" aria-label="Запис у часі">

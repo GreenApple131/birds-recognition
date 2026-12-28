@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% set name = species.name_uk if species else recording.original_filename %}
+{% block title %}{{ name }} у 3D — BirdSound ID{% endblock %}
+{% block head %}{% if not species %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block scripts %}
+  {% for part in ("relief", "trajectory", "scene") %}
+  <script defer src="{{ static('scene/' + part + '.js') }}"></script>
+  {% endfor %}
+{% endblock %}
+{% block main %}
+<h1 class="file-name">{{ name }} у 3D</h1>
+<section class="card landscape" aria-label="Звук у 3D" data-band-hz="{{ band_hz | tojson }}"
+         {% if not species and recording.duration_s %}data-duration="{{ recording.duration_s }}"{% endif %}>
+  <div class="tabs" role="group" aria-label="Як показати звук">
+    <button type="button" class="secondary" data-view="relief" aria-pressed="true">Рельєф</button>
+    <button type="button" class="secondary" data-view="trajectory" aria-pressed="false">Траєкторія</button>
+  </div>
+  <div class="stage" tabindex="0" role="group"
+       aria-label="Рельєф звуку. Стрілки повертають, плюс і мінус наближають, пробіл вмикає звук">
+    <canvas aria-hidden="true"></canvas>
+    {# seen until the scene is ready, and instead of it where there is no WebGL2 #}
+    <img src="{{ picture_url }}" alt="Спектрограма: час зліва направо, високі звуки вгорі">
+    <div class="labels" aria-hidden="true"></div>
+    <div class="readout" aria-hidden="true"></div>
+  </div>
+  {# a click moves the sound; the slider below does the same for a keyboard #}
+  <div class="strip" aria-hidden="true">
+    <img src="{{ picture_url }}" alt="">
+    <div class="cursor"></div>
+    <div class="time-colours"></div>
+  </div>
+  <audio preload="metadata" src="{{ audio_url }}"></audio>
+  <div class="controls">
+    <button type="button" class="play" aria-label="Слухати">▶</button>
+    <input type="range" class="seek" min="0" max="1" step="0.01" value="0" aria-label="Момент запису">
+    <span class="time"><span class="now">0:00</span> / <span class="total">–:––</span></span>
+    <span class="view">
+      <button type="button" class="secondary farther" aria-label="Далі">−</button>
+      <button type="button" class="secondary closer" aria-label="Ближче">+</button>
+      <button type="button" class="secondary reset">Початковий вигляд</button>
+      <button type="button" class="secondary full" hidden>На весь екран</button>
+    </span>
+  </div>
+  <p class="error playback-error" hidden>Не вдалося завантажити звук. Оновіть сторінку.</p>
+  <p class="error no-3d" hidden>Не вдалося показати 3D, тому тут звичайна спектрограма.</p>
+</section>
+<div class="about-view">
+  <p><strong>Рельєф:</strong> уздовж іде час, углиб — висота звуку, а що гучніший звук, то вища гора.</p>
+  <p><strong>Траєкторія:</strong> кожна мить співу — точка. Ліворуч чистий свист, праворуч тріск,
+    углиб — вищі звуки, вгору — гучніші. Однакові фрази малюють однакові петлі. Колір показує
+    час: від синього на початку до жовтого наприкінці.</p>
+  <p class="hint">Покрутіть мишкою, пальцем або стрілками.</p>
+</div>
+{% if species %}
+{% with example = species.example, change = "Зміна: звук показано у 3D, тихий фон прибрано." %}
+{% include "fragments/attribution.html" %}
+{% endwith %}
+<h2>Інші птахи</h2>
+<ul class="species-links other-birds">
+{% for s in with_example %}
+  <li><a href="/species/{{ s.code }}/3d"{% if s.code == species.code %} aria-current="page"{% endif %}>{{ s.name_uk }}</a></li>
+{% endfor %}
+</ul>
+<p><a href="/species/{{ species.code }}">Про вид: {{ species.name_uk }}</a> · <a href="/">Розпізнати свій запис</a></p>
+{% else %}
+<p><a href="/analyses/{{ analysis_id }}">Назад до результату</a></p>
+{% endif %}
+{% endblock %}

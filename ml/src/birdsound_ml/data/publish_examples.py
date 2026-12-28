@@ -2,8 +2,9 @@
 
     uv run python -m birdsound_ml.data.publish_examples
 
-Files are copied unchanged, with author, source and license next to them. Running it again
-gives the same result.
+Sounds are copied unchanged, with author, source and license next to them. The spectrogram for
+the 3D scene is made here, by the same code as in the worker. Running it again gives the same
+result.
 """
 
 import logging
@@ -12,6 +13,9 @@ import pandas as pd
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from audio_core.config import PreprocessingConfig
+from audio_core.io import decode
+from audio_core.spectrogram import draw_spectrogram
 from birdsound_common.settings import PostgresSettings, S3Settings, load_settings
 from birdsound_common.storage import ObjectStorage
 from birdsound_db.connection import make_engine
@@ -39,7 +43,7 @@ class PublishSettings(PostgresSettings, S3Settings):
 def choose_examples(recordings: pd.DataFrame) -> pd.DataFrame:
     """One per species: clear, with no other bird in the background, of the typical sound.
 
-    Not from ND licenses. An unchanged copy would be allowed, but the page may later show a
+    Not from ND licenses. An unchanged copy would be allowed, but the 3D scene shows a
     spectrogram of it, and that is a derived work.
     """
     typical = recordings["species_code"].map(lambda code: TYPICAL_SOUND.get(code, "song"))
@@ -57,14 +61,19 @@ def choose_examples(recordings: pd.DataFrame) -> pd.DataFrame:
 
 def publish(examples: pd.DataFrame, db: Session, storage: ObjectStorage) -> None:
     """The caller commits. Files go first: a page must not point at a missing one."""
+    config = PreprocessingConfig()
     for row in examples.itertuples():
-        key = f"species/{row.species_code}/{row.source_id}.mp3"
-        storage.put_file(key, ML_ROOT / str(row.local_path), content_type="audio/mpeg")
+        key = f"species/{row.species_code}/{row.source_id}"
+        path = ML_ROOT / str(row.local_path)
+        signal = decode(path, sample_rate=config.sample_rate)
+        picture = draw_spectrogram(signal, config).png
+        storage.put(f"{key}.png", picture, content_type="image/png")
+        storage.put_file(f"{key}.mp3", path, content_type="audio/mpeg")
         db.execute(
             update(Species)
             .where(Species.code == row.species_code)
             .values(
-                example_audio_key=key,
+                example_audio_key=f"{key}.mp3",
                 example_source_url=row.url,
                 example_recordist=row.recordist,
                 example_license_name=row.license,
