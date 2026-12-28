@@ -7,6 +7,7 @@ import pandas as pd
 
 from audio_core.model_package import ModelConfig
 from birdsound_ml.data.species import Species
+from birdsound_ml.training.config import ModelConfig as Architecture
 from birdsound_ml.training.config import load_train_config
 
 _REPOSITORY = "https://github.com/GreenApple131/birds-recognition"
@@ -55,6 +56,7 @@ def write_model_card(
         "",
         f"- Архітектура `{config.architecture}`, {meta['parameters']:,} параметрів, найкраща "
         f"епоха {meta['best_epoch']}.",
+        f"- Початкові ваги: {_origin(training.model)}.",
         f"- Параметри навчання: `ml/configs/train/{training.name}.yaml`, seed {training.seed}.",
         f"- Препроцесинг `{config.config_hash[:16]}`; усі параметри — у `config.json` поруч.",
         f"- Калібрування: температура {config.temperature:.2f}.",
@@ -83,6 +85,7 @@ def write_model_card(
         f"- **Крики розпізнає гірше за пісні:** знайдено {test['recall_call']:.0%} записів лише з "
         f"криками проти {test['recall_song']:.0%} лише з піснями.",
         "- **Інші види** (яких немає у списку) може назвати схожим знайомим видом.",
+        "- **Кілька птахів одночасно:** часто називає не всіх, особливо тихіших.",
         "- **Телефонні записи:** навчено на записах аматорів, часто з доброю технікою. На "
         "телефоні якість, імовірно, нижча; ще не виміряно.",
         "- **Впевненість** — оцінка моделі, а не точна ймовірність.",
@@ -99,3 +102,9 @@ def write_model_card(
     path = directory / "model_card.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
+
+
+def _origin(model: Architecture) -> str:
+    if model.architecture == "birdcnn":
+        return "випадкові, навчено з нуля"
+    return "ImageNet (фотографії) з бібліотеки timm, донавчено на птахах"
