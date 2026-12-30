@@ -1,5 +1,7 @@
 # BirdSound ID
 
+**Українська** · [English](README.en.md)
+
 [![CI](https://github.com/GreenApple131/birds-recognition/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GreenApple131/birds-recognition/actions/workflows/ci.yml)
 
 **Вебзастосунок, який за записом співу каже, який це птах і коли саме його чути.** Побудований з нуля: власний датасет, нейромережа і сервіс, який її обслуговує. Знає 15 поширених видів України.
@@ -163,6 +165,8 @@ docs/                  архітектура, ML-дизайн, 11 записі�
 
 ## Дані й ліцензії
 
+- **Код:** [MIT](LICENSE). Вона не стосується фото, зображень, зроблених із записів, і [чужих бібліотек](apps/web/static/vendor/README.md): у них власні ліцензії.
 - **Навчання:** [xeno-canto](https://xeno-canto.org) (автор і ліцензія кожного запису — в `ml/data/manifests/recordings.parquet`), [ff1010bird](https://archive.org/details/ff1010bird), [ESC-50](https://github.com/karolpiczak/ESC-50). Самих записів у репозиторії немає.
+- **Зображення записів:** CC BY-NC-SA 3.0 або 4.0. Автори — під картинками тут і в [figure_credits.md](ml/reports/figure_credits.md).
 - **Фото видів:** Wikimedia Commons, автори й ліцензії — в [species_photos.json](apps/web/species_photos.json) і на сторінках видів.
-- **Проєкт некомерційний:** більшість навчальних записів мають ліцензії NC.
+- **Навчена модель некомерційна:** більшість навчальних записів мають ліцензії NC.
