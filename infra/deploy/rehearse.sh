@@ -46,5 +46,5 @@ echo "== at the end: $(states)"
 running="$(docker ps --filter "label=com.docker.compose.service=worker" --format '{{.Image}}')"
 echo "== worker: $running"
 [[ "$running" == "ghcr.io/greenapple131/birdsound-worker:v0.0.2" ]]
-curl -fsSk --resolve localhost:443:127.0.0.1 -o /dev/null https://localhost/
+curl -fsSk --resolve localhost:8443:127.0.0.1 -o /dev/null https://localhost:8443/
 echo "== rehearsal passed"

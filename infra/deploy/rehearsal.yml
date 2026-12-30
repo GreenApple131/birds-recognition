@@ -7,6 +7,11 @@ x-local-s3: &local-s3
   S3_SECRET_KEY: ${S3_SECRET_KEY}
 
 services:
+  # On the machines of GitHub port 443 is sometimes taken, and the rehearsal failed for no reason
+  caddy:
+    ports: !override
+      - "127.0.0.1:8443:443"
+
   s3:
     extends: {file: ../compose/compose.yml, service: s3}
   s3-init:
