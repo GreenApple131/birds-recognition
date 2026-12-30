@@ -78,7 +78,7 @@
 | **P8-T3** Логи, дашборд | ✅ | `birdsound_common.logs` (JSON, `LOG_FORMAT=text` для термінала): писати у звичайний `logging`, значення — в `extra=`, текст події — константа; контекст — `structlog.contextvars`; api в образі — `python -m birdsound_api`; дашборд — `infra/grafana/provisioning/dashboards/overview.json` |
 | **P8-T6** Бекапи | ✅ | `infra/backup/*.sh` + `birdsound_db.backup`; `make backup restore-check` (без нового образу: `BACKUP_PYTHON="uv run python"`); нічний cron — разом із сервером (P8-T4) |
 | **P8-T4, T5** AWS, деплой | 🔄 | `infra/terraform`, `compose.prod.yml`, `infra/caddy`, `infra/deploy/{deploy,rehearse}.sh`, `release.yml`; спільне для скриптів — `infra/lib.sh`; `terraform apply`, теги й сервер — лише автор |
-| **P7-T9** Демо-відео | 🔄 | Сценарій — `docs/13-demo-video.md` (змінилися підписи на сайті чи числа — оновити); запис і публікація — автор |
+| **P7-T9** Демо-відео | 🔄 | Сценарій — `docs/13-demo-video.md` (змінилися підписи на сайті чи числа — оновити); відеоряд — `~/Movies/birdsound-demo/`, там само `recorder/` (headless Chrome, для перезйомки); озвучка й публікація — автор |
 | **P8-T8** README | 🔄 | Написано для рев'юера портфоліо; `README.md` і `README.en.md` **міняти разом**; числа — лише зі звітів (`experiments.md`, `load_test.md`), змінилася модель — оновити й README; бракує посилання на демо |
 | **P8-T7** Алерти, runbook | 🔄 | `infra/grafana/provisioning/alerting/`; новий алерт = правило + розділ `#### Назва` у docs/10 (перевіряє тест); доставка в Telegram чекає на токен автора |
 

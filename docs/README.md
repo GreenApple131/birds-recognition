@@ -32,7 +32,7 @@
 | [10-ops-and-deploy](10-ops-and-deploy.md) | Compose, AWS, секрети, бекапи, метрики, алерти, оновлення моделі |
 | [11-risks](11-risks.md) | 18 ризиків з мітигацією |
 | [12-how-the-model-works](12-how-the-model-works.md) | Простими словами: датасет, спектрограма, архітектура `BirdCNN`, навчання |
-| [13-demo-video](13-demo-video.md) | Сценарій демо-відео: сцени, текст, субтитри, опис із ліцензіями |
+| [13-demo-video](13-demo-video.md) | Демо-відео: де лежить відеоряд, як озвучити, сценарій, опис із ліцензіями |
 | [glossary](glossary.md) | Терміни UA/EN |
 | [open-questions](open-questions.md) | Відкриті питання і прийняті припущення |
 
